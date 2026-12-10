@@ -1,0 +1,4 @@
+Spell data adapted from the System Reference Document 5.2 by Wizards of the Coast LLC, available at https://dnd.wizards.com/resources/systems-reference-document, and licensed under the Creative Commons Attribution 4.0 International License: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Structured transcription: https://gist.github.com/dmcb/4b67869f962e3adaa3d0f7e5ca8f4912
+The application displays this structured English text with a Russian interface and filters. This is not a complete reproduction of the Player's Handbook.
