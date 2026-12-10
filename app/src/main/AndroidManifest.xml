@@ -8,23 +8,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
-        <activity-alias android:name=".LauncherGreen" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/icon_green" android:roundIcon="@mipmap/icon_green">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".LauncherRed" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/icon_red" android:roundIcon="@mipmap/icon_red">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias android:name=".LauncherPurple" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@mipmap/icon_purple" android:roundIcon="@mipmap/icon_purple">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
+        <activity-alias android:name=".LauncherGreen" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/icon_green" android:roundIcon="@mipmap/icon_green" />
+        <activity-alias android:name=".LauncherRed" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/icon_red" android:roundIcon="@mipmap/icon_red" />
+        <activity-alias android:name=".LauncherPurple" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@mipmap/icon_purple" android:roundIcon="@mipmap/icon_purple" />
     </application>
 </manifest>
