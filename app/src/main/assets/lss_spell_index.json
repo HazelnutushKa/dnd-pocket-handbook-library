@@ -1,0 +1,2036 @@
+[
+  {
+    "id": "698197c3a5dc6923c7028cb6",
+    "slug": "acid-arrow",
+    "name": "Кислотная стрела",
+    "local": "Кислотная стрела Мельфа"
+  },
+  {
+    "id": "698197b6a5dc6923c7028ae8",
+    "slug": "acid-splash",
+    "name": "Всплеск кислоты",
+    "local": "Брызги кислоты"
+  },
+  {
+    "id": "698197d8a5dc6923c7028f79",
+    "slug": "aid",
+    "name": "Помощь",
+    "local": "Подмога"
+  },
+  {
+    "id": "698197e4a5dc6923c7029116",
+    "slug": "alarm",
+    "name": "Сигнал тревоги",
+    "local": "Сигнал тревоги"
+  },
+  {
+    "id": "698197c1a5dc6923c7028c70",
+    "slug": "alter-self",
+    "name": "Иной облик",
+    "local": "Смена обличья"
+  },
+  {
+    "id": "698197baa5dc6923c7028b7b",
+    "slug": "animal-friendship",
+    "name": "Дружба с животным",
+    "local": "Дружба с животными"
+  },
+  {
+    "id": "698197bca5dc6923c7028bb3",
+    "slug": "animal-messenger",
+    "name": "Животное-посланник",
+    "local": "Почтовое животное"
+  },
+  {
+    "id": "698197bca5dc6923c7028bba",
+    "slug": "animal-shapes",
+    "name": "Животные облики",
+    "local": "Превращение в животных"
+  },
+  {
+    "id": "698197d0a5dc6923c7028e68",
+    "slug": "animate-dead",
+    "name": "Оживление мертвецов",
+    "local": "Поднятие мертвеца"
+  },
+  {
+    "id": "698197d0a5dc6923c7028e6f",
+    "slug": "animate-objects",
+    "name": "Оживление предметов",
+    "local": "Оживление вещей"
+  },
+  {
+    "id": "698197b0a5dc6923c7028a24",
+    "slug": "antilife-shell",
+    "name": "Барьер для жизни",
+    "local": "Преграда жизни"
+  },
+  {
+    "id": "698197d7a5dc6923c7028f56",
+    "slug": "antimagic-field",
+    "name": "Поле антимагии",
+    "local": "Поле антимагии"
+  },
+  {
+    "id": "698197afa5dc6923c7028a08",
+    "slug": "antipathy-sympathy",
+    "name": "Антипатия/симпатия",
+    "local": "Антипатия/симпатия"
+  },
+  {
+    "id": "698197b4a5dc6923c7028ab7",
+    "slug": "arcane-eye",
+    "name": "Волшебный глаз",
+    "local": "Магический глаз"
+  },
+  {
+    "id": "698197e3a5dc6923c70290e5",
+    "slug": "arcane-hand",
+    "name": "Рука архимага",
+    "local": ""
+  },
+  {
+    "id": "698197b5a5dc6923c7028abe",
+    "slug": "arcane-lock",
+    "name": "Волшебный засов",
+    "local": "Волшебный замок"
+  },
+  {
+    "id": "698197b5a5dc6923c7028ac5",
+    "slug": "arcane-sword",
+    "name": "Волшебный меч",
+    "local": "Меч Морденкайнена"
+  },
+  {
+    "id": "698197c7a5dc6923c7028d34",
+    "slug": "arcanists-magic-aura",
+    "name": "Магическая аура заклинателя",
+    "local": "Волшебная аура Нистула"
+  },
+  {
+    "id": "698197afa5dc6923c7028a0f",
+    "slug": "astral-projection",
+    "name": "Астральная проекция",
+    "local": "Проекция в астрал"
+  },
+  {
+    "id": "698197b7a5dc6923c7028b0b",
+    "slug": "augury",
+    "name": "Гадание",
+    "local": "Гадание"
+  },
+  {
+    "id": "698197afa5dc6923c7028a16",
+    "slug": "aura-of-life",
+    "name": "Аура жизни",
+    "local": "Аура жизни"
+  },
+  {
+    "id": "698197dda5dc6923c702902f",
+    "slug": "awaken",
+    "name": "Пробуждение",
+    "local": "Пробуждение разума"
+  },
+  {
+    "id": "698197d8a5dc6923c7028f87",
+    "slug": "bane",
+    "name": "Порча",
+    "local": "Порча"
+  },
+  {
+    "id": "698197c0a5dc6923c7028c3f",
+    "slug": "banishment",
+    "name": "Изгнание",
+    "local": "Изгнание"
+  },
+  {
+    "id": "698197baa5dc6923c7028b89",
+    "slug": "barkskin",
+    "name": "Дубовая кожа",
+    "local": "Дубовая кожа"
+  },
+  {
+    "id": "698197e3a5dc6923c70290f3",
+    "slug": "beacon-of-hope",
+    "name": "Светоч надежды",
+    "local": "Маяк надежды"
+  },
+  {
+    "id": "698197dfa5dc6923c7029052",
+    "slug": "befuddlement",
+    "name": "Прострация",
+    "local": ""
+  },
+  {
+    "id": "698197dea5dc6923c7029044",
+    "slug": "bestow-curse",
+    "name": "Проклятие",
+    "local": "Проклятие"
+  },
+  {
+    "id": "698197f4a5dc6923c7029300",
+    "slug": "black-tentacles",
+    "name": "Чёрные щупальца",
+    "local": "Чёрные щупальца Эварда"
+  },
+  {
+    "id": "698197eba5dc6923c70291f6",
+    "slug": "blade-barrier",
+    "name": "Стена лезвий",
+    "local": "Стена клинков"
+  },
+  {
+    "id": "698197b0a5dc6923c7028a39",
+    "slug": "bless",
+    "name": "Благословение",
+    "local": "Благословение"
+  },
+  {
+    "id": "698197f0a5dc6923c7029289",
+    "slug": "blight",
+    "name": "Увядание",
+    "local": "Усыхание"
+  },
+  {
+    "id": "698197e6a5dc6923c7029155",
+    "slug": "blindness-deafness",
+    "name": "Слепота/глухота",
+    "local": "Глухота/Слепота"
+  },
+  {
+    "id": "698197c9a5dc6923c7028d8f",
+    "slug": "blink",
+    "name": "Мерцание",
+    "local": "Мерцание"
+  },
+  {
+    "id": "698197e1a5dc6923c70290b4",
+    "slug": "blur",
+    "name": "Расплывчатость",
+    "local": "Размытый образ"
+  },
+  {
+    "id": "698197e0a5dc6923c702907c",
+    "slug": "burning-hands",
+    "name": "Пылающие руки",
+    "local": "Огненные ладони"
+  },
+  {
+    "id": "698197b6a5dc6923c7028aef",
+    "slug": "call-lightning",
+    "name": "Вызов молний",
+    "local": "Призыв молнии"
+  },
+  {
+    "id": "698197eba5dc6923c70291e8",
+    "slug": "calm-emotions",
+    "name": "Спокойствие",
+    "local": "Умиротворение"
+  },
+  {
+    "id": "698197f3a5dc6923c70292eb",
+    "slug": "chain-lightning",
+    "name": "Цепь молний",
+    "local": "Цепная молния"
+  },
+  {
+    "id": "698197dba5dc6923c7028fcd",
+    "slug": "charm-monster",
+    "name": "Приворот чудовища",
+    "local": "Очарование чудовища"
+  },
+  {
+    "id": "698197daa5dc6923c7028fc6",
+    "slug": "charm-person",
+    "name": "Приворот гуманоида",
+    "local": "Очарование личности"
+  },
+  {
+    "id": "698197c5a5dc6923c7028cfc",
+    "slug": "chill-touch",
+    "name": "Ледяное прикосновение",
+    "local": "Леденящее прикосновение"
+  },
+  {
+    "id": "698197f2a5dc6923c70292dd",
+    "slug": "chromatic-orb",
+    "name": "Хроматический шар",
+    "local": "Цветной шарик"
+  },
+  {
+    "id": "698197c4a5dc6923c7028cd9",
+    "slug": "circle-of-death",
+    "name": "Круг смерти",
+    "local": "Круг смерти"
+  },
+  {
+    "id": "698197f5a5dc6923c7029331",
+    "slug": "clairvoyance",
+    "name": "Ясновидение",
+    "local": "Подсматривание"
+  },
+  {
+    "id": "698197c3a5dc6923c7028cbd",
+    "slug": "clone",
+    "name": "Клон",
+    "local": "Клон"
+  },
+  {
+    "id": "698197e8a5dc6923c702917f",
+    "slug": "cloudkill",
+    "name": "Смертельное облако",
+    "local": "Облако смерти"
+  },
+  {
+    "id": "698197f3a5dc6923c70292e4",
+    "slug": "color-spray",
+    "name": "Цветные брызги",
+    "local": "Сверкающие брызги"
+  },
+  {
+    "id": "698197dda5dc6923c7029021",
+    "slug": "command",
+    "name": "Приказ",
+    "local": "Приказ"
+  },
+  {
+    "id": "698197b1a5dc6923c7028a47",
+    "slug": "commune",
+    "name": "Божественное откровение",
+    "local": "Общение"
+  },
+  {
+    "id": "698197bba5dc6923c7028b9e",
+    "slug": "commune-with-nature",
+    "name": "Единение с природой",
+    "local": "Общение с природой"
+  },
+  {
+    "id": "698197d8a5dc6923c7028f80",
+    "slug": "comprehend-languages",
+    "name": "Понимание языков",
+    "local": "Понимание языков"
+  },
+  {
+    "id": "698197dda5dc6923c7029028",
+    "slug": "compulsion",
+    "name": "Принуждение",
+    "local": "Принуждение"
+  },
+  {
+    "id": "698197c4a5dc6923c7028cd2",
+    "slug": "cone-of-cold",
+    "name": "Конус холода",
+    "local": "Конус холода"
+  },
+  {
+    "id": "698197bda5dc6923c7028beb",
+    "slug": "confusion",
+    "name": "Замешательство",
+    "local": "Смятение"
+  },
+  {
+    "id": "698197dba5dc6923c7028fe9",
+    "slug": "conjure-animals",
+    "name": "Призыв животных",
+    "local": "Призыв Животных"
+  },
+  {
+    "id": "698197dca5dc6923c7028ffe",
+    "slug": "conjure-celestial",
+    "name": "Призыв небожителя",
+    "local": "Призыв Небожителя"
+  },
+  {
+    "id": "698197dda5dc6923c702901a",
+    "slug": "conjure-elemental",
+    "name": "Призыв элементаля",
+    "local": "Призыв Элементаля"
+  },
+  {
+    "id": "698197dda5dc6923c7029013",
+    "slug": "conjure-fey",
+    "name": "Призыв феи",
+    "local": "Призыв Феи"
+  },
+  {
+    "id": "698197dca5dc6923c7028ff7",
+    "slug": "conjure-minor-elementals",
+    "name": "Призыв малых элементалей",
+    "local": "Призыв малых Элементалей"
+  },
+  {
+    "id": "698197dca5dc6923c7028ff0",
+    "slug": "conjure-woodland-beings",
+    "name": "Призыв лесных созданий",
+    "local": "Призыв лесных обитателей"
+  },
+  {
+    "id": "698197e4a5dc6923c7029101",
+    "slug": "contact-other-plane",
+    "name": "Связь с иным планом",
+    "local": "Связь с иным планом"
+  },
+  {
+    "id": "698197b2a5dc6923c7028a5c",
+    "slug": "contagion",
+    "name": "Болезнь",
+    "local": "Заражение"
+  },
+  {
+    "id": "698197bda5dc6923c7028bd6",
+    "slug": "contingency",
+    "name": "Заготовка",
+    "local": "Предосторожность"
+  },
+  {
+    "id": "698197b3a5dc6923c7028a86",
+    "slug": "continual-flame",
+    "name": "Вечный свет",
+    "local": "Вечный огонь"
+  },
+  {
+    "id": "698197f1a5dc6923c70292a5",
+    "slug": "control-water",
+    "name": "Управление водой",
+    "local": "Власть над водами"
+  },
+  {
+    "id": "698197f1a5dc6923c70292ac",
+    "slug": "control-weather",
+    "name": "Управление погодой",
+    "local": "Власть над погодой"
+  },
+  {
+    "id": "698197c4a5dc6923c7028ccb",
+    "slug": "counterspell",
+    "name": "Контрзаклинание",
+    "local": "Контрзаклинание"
+  },
+  {
+    "id": "698197e8a5dc6923c702919b",
+    "slug": "create-food-and-water",
+    "name": "Создание еды и питья",
+    "local": "Сотворение пищи и воды"
+  },
+  {
+    "id": "698197e9a5dc6923c70291a2",
+    "slug": "create-or-destroy-water",
+    "name": "Создание или уничтожение воды",
+    "local": "Сотворение или уничтожение воды"
+  },
+  {
+    "id": "698197e9a5dc6923c70291a9",
+    "slug": "create-undead",
+    "name": "Создание нежити",
+    "local": "Сотворение нежити"
+  },
+  {
+    "id": "698197eda5dc6923c7029235",
+    "slug": "creation",
+    "name": "Творение",
+    "local": "Сотворение"
+  },
+  {
+    "id": "698197c2a5dc6923c7028c8c",
+    "slug": "cure-wounds",
+    "name": "Исцеление ран",
+    "local": "Лечение ран"
+  },
+  {
+    "id": "698197d5a5dc6923c7028f17",
+    "slug": "dancing-lights",
+    "name": "Пляшущие огоньки",
+    "local": "Пляшущие огоньки"
+  },
+  {
+    "id": "698197efa5dc6923c702926d",
+    "slug": "darkness",
+    "name": "Тьма",
+    "local": "Тьма"
+  },
+  {
+    "id": "698197cca5dc6923c7028df8",
+    "slug": "darkvision",
+    "name": "Ночное зрение",
+    "local": "Тёмное зрение"
+  },
+  {
+    "id": "698197b9a5dc6923c7028b66",
+    "slug": "daylight",
+    "name": "Дневной свет",
+    "local": "Дневной свет"
+  },
+  {
+    "id": "698197bea5dc6923c7028c07",
+    "slug": "death-ward",
+    "name": "Защита от смерти",
+    "local": "Защита от смерти"
+  },
+  {
+    "id": "698197d2a5dc6923c7028ea7",
+    "slug": "delayed-blast-fireball",
+    "name": "Отложенный огненный шар",
+    "local": "Замедленный огненный шар"
+  },
+  {
+    "id": "698197b9a5dc6923c7028b58",
+    "slug": "demiplane",
+    "name": "Демиплан",
+    "local": "Демиплан"
+  },
+  {
+    "id": "698197cda5dc6923c7028e0d",
+    "slug": "detect-evil-and-good",
+    "name": "Обнаружение зла и добра",
+    "local": "Обнаружение добра и зла"
+  },
+  {
+    "id": "698197cda5dc6923c7028e1b",
+    "slug": "detect-magic",
+    "name": "Обнаружение магии",
+    "local": "Обнаружение магии"
+  },
+  {
+    "id": "698197cea5dc6923c7028e29",
+    "slug": "detect-poison-and-disease",
+    "name": "Обнаружение яда и болезни",
+    "local": "Обнаружение болезней и яда"
+  },
+  {
+    "id": "698197cea5dc6923c7028e22",
+    "slug": "detect-thoughts",
+    "name": "Обнаружение мыслей",
+    "local": "Обнаружение мыслей"
+  },
+  {
+    "id": "698197b8a5dc6923c7028b43",
+    "slug": "dimension-door",
+    "name": "Дверь в пространстве",
+    "local": "Переносящая дверь"
+  },
+  {
+    "id": "698197c0a5dc6923c7028c54",
+    "slug": "disguise-self",
+    "name": "Изменение облика",
+    "local": "Маскировка"
+  },
+  {
+    "id": "698197b9a5dc6923c7028b51",
+    "slug": "disintegrate",
+    "name": "Дезинтеграция",
+    "local": "Распад"
+  },
+  {
+    "id": "698197e2a5dc6923c70290bb",
+    "slug": "dispel-evil-and-good",
+    "name": "Рассеивание зла и добра",
+    "local": "Рассеивание добра и зла"
+  },
+  {
+    "id": "698197e2a5dc6923c70290c2",
+    "slug": "dispel-magic",
+    "name": "Рассеивание магии",
+    "local": "Рассеивание магии"
+  },
+  {
+    "id": "698197b9a5dc6923c7028b5f",
+    "slug": "dissonant-whispers",
+    "name": "Диссонирующий шёпот",
+    "local": "Диссонирующий шёпот"
+  },
+  {
+    "id": "698197dea5dc6923c702904b",
+    "slug": "divination",
+    "name": "Прорицание",
+    "local": "Предсказание"
+  },
+  {
+    "id": "698197caa5dc6923c7028db2",
+    "slug": "divine-favor",
+    "name": "Милость божества",
+    "local": "Божественное благоволение"
+  },
+  {
+    "id": "698197b0a5dc6923c7028a40",
+    "slug": "divine-smite",
+    "name": "Божественная кара",
+    "local": "Божественная кара"
+  },
+  {
+    "id": "698197b1a5dc6923c7028a4e",
+    "slug": "divine-word",
+    "name": "Божественное слово",
+    "local": "Божественное слово"
+  },
+  {
+    "id": "698197d6a5dc6923c7028f2c",
+    "slug": "dominate-beast",
+    "name": "Подчинение животного",
+    "local": "Подчинение зверя"
+  },
+  {
+    "id": "698197d6a5dc6923c7028f33",
+    "slug": "dominate-monster",
+    "name": "Подчинение чудовища",
+    "local": "Подчинение чудовища"
+  },
+  {
+    "id": "698197d6a5dc6923c7028f25",
+    "slug": "dominate-person",
+    "name": "Подчинение гуманоида",
+    "local": "Подчинение личности"
+  },
+  {
+    "id": "698197bba5dc6923c7028b90",
+    "slug": "dragons-breath",
+    "name": "Дыхание дракона",
+    "local": "Дыхание дракона"
+  },
+  {
+    "id": "698197e8a5dc6923c702918d",
+    "slug": "dream",
+    "name": "Сновидение",
+    "local": "Грёзы"
+  },
+  {
+    "id": "698197baa5dc6923c7028b82",
+    "slug": "druidcraft",
+    "name": "Друидизм",
+    "local": "Искусство друидов"
+  },
+  {
+    "id": "698197bfa5dc6923c7028c2a",
+    "slug": "earthquake",
+    "name": "Землетрясение",
+    "local": "Землетрясение"
+  },
+  {
+    "id": "698197daa5dc6923c7028faa",
+    "slug": "eldritch-blast",
+    "name": "Потусторонний разряд",
+    "local": "Мистический заряд"
+  },
+  {
+    "id": "698197bca5dc6923c7028bcf",
+    "slug": "elementalism",
+    "name": "Заговор стихий",
+    "local": "Стихийность"
+  },
+  {
+    "id": "698197f1a5dc6923c70292b3",
+    "slug": "enhance-ability",
+    "name": "Усиление характеристики",
+    "local": "Улучшение характеристики"
+  },
+  {
+    "id": "698197f0a5dc6923c7029282",
+    "slug": "enlarge-reduce",
+    "name": "Увеличение/уменьшение",
+    "local": "Увеличение/уменьшение"
+  },
+  {
+    "id": "698197d1a5dc6923c7028e8b",
+    "slug": "ensnaring-strike",
+    "name": "Опутывающий удар",
+    "local": "Опутывающий удар"
+  },
+  {
+    "id": "698197d1a5dc6923c7028e84",
+    "slug": "entangle",
+    "name": "Опутывание",
+    "local": "Опутывание"
+  },
+  {
+    "id": "698197bea5dc6923c7028bf9",
+    "slug": "enthrall",
+    "name": "Захватывающая речь",
+    "local": "Речь златоуста"
+  },
+  {
+    "id": "698197b7a5dc6923c7028b04",
+    "slug": "etherealness",
+    "name": "Выход в Эфир",
+    "local": "Эфирность"
+  },
+  {
+    "id": "698197d9a5dc6923c7028fa3",
+    "slug": "expeditious-retreat",
+    "name": "Поспешное отступление",
+    "local": "Поспешное отступление"
+  },
+  {
+    "id": "698197b8a5dc6923c7028b35",
+    "slug": "eyebite",
+    "name": "Грозные очи",
+    "local": "Разящее око"
+  },
+  {
+    "id": "698197c0a5dc6923c7028c46",
+    "slug": "fabricate",
+    "name": "Изготовление",
+    "local": "Изготовление"
+  },
+  {
+    "id": "698197f2a5dc6923c70292c8",
+    "slug": "faerie-fire",
+    "name": "Фейское сияние",
+    "local": "Огонь фей"
+  },
+  {
+    "id": "698197b3a5dc6923c7028a78",
+    "slug": "faithful-hound",
+    "name": "Верная собака",
+    "local": "Верный пёс Морденкайнена"
+  },
+  {
+    "id": "698197c6a5dc6923c7028d1f",
+    "slug": "false-life",
+    "name": "Ложная жизнь",
+    "local": "Псевдожизнь"
+  },
+  {
+    "id": "698197f0a5dc6923c7029297",
+    "slug": "fear",
+    "name": "Ужас",
+    "local": "Страх"
+  },
+  {
+    "id": "698197d4a5dc6923c7028ef4",
+    "slug": "feather-fall",
+    "name": "Плавное падение",
+    "local": "Падение пёрышком"
+  },
+  {
+    "id": "698197dca5dc6923c702900c",
+    "slug": "find-familiar",
+    "name": "Призыв фамильяра",
+    "local": "Обретение фамильяра"
+  },
+  {
+    "id": "698197dca5dc6923c7029005",
+    "slug": "find-steed",
+    "name": "Призыв скакуна",
+    "local": "Обретение скакуна"
+  },
+  {
+    "id": "698197d7a5dc6923c7028f48",
+    "slug": "find-the-path",
+    "name": "Поиск пути",
+    "local": "Поиск пути"
+  },
+  {
+    "id": "698197cda5dc6923c7028e14",
+    "slug": "find-traps",
+    "name": "Обнаружение ловушек",
+    "local": "Поиск ловушек"
+  },
+  {
+    "id": "698197d4a5dc6923c7028ee6",
+    "slug": "finger-of-death",
+    "name": "Перст смерти",
+    "local": "Перст смерти"
+  },
+  {
+    "id": "698197cfa5dc6923c7028e4c",
+    "slug": "fire-bolt",
+    "name": "Огненный снаряд",
+    "local": "Огненный снаряд"
+  },
+  {
+    "id": "698197d0a5dc6923c7028e61",
+    "slug": "fire-shield",
+    "name": "Огненный щит",
+    "local": "Огненный щит"
+  },
+  {
+    "id": "698197cea5dc6923c7028e37",
+    "slug": "fire-storm",
+    "name": "Огненная буря",
+    "local": "Огненная буря"
+  },
+  {
+    "id": "698197cfa5dc6923c7028e5a",
+    "slug": "fireball",
+    "name": "Огненный шар",
+    "local": "Огненный шар"
+  },
+  {
+    "id": "698197cfa5dc6923c7028e45",
+    "slug": "flame-blade",
+    "name": "Огненный клинок",
+    "local": "Горящий клинок"
+  },
+  {
+    "id": "698197cfa5dc6923c7028e53",
+    "slug": "flame-strike",
+    "name": "Огненный столп",
+    "local": "Небесный огонь"
+  },
+  {
+    "id": "698197e0a5dc6923c7029075",
+    "slug": "flaming-sphere",
+    "name": "Пылающая сфера",
+    "local": "Пылающий шар"
+  },
+  {
+    "id": "698197d5a5dc6923c7028f10",
+    "slug": "flesh-to-stone",
+    "name": "Плоть в камень",
+    "local": "Окаменение"
+  },
+  {
+    "id": "698197d3a5dc6923c7028eca",
+    "slug": "floating-disk",
+    "name": "Парящий диск",
+    "local": "Парящий диск Тензера"
+  },
+  {
+    "id": "698197d8a5dc6923c7028f72",
+    "slug": "fly",
+    "name": "Полёт",
+    "local": "Полёт"
+  },
+  {
+    "id": "698197cda5dc6923c7028dff",
+    "slug": "fog-cloud",
+    "name": "Облако тумана",
+    "local": "Туманное облако"
+  },
+  {
+    "id": "698197bda5dc6923c7028bf2",
+    "slug": "forbiddance",
+    "name": "Запрет",
+    "local": "Запрет"
+  },
+  {
+    "id": "698197e5a5dc6923c7029124",
+    "slug": "forcecage",
+    "name": "Силовая клетка",
+    "local": "Узилище"
+  },
+  {
+    "id": "698197daa5dc6923c7028fb8",
+    "slug": "foresight",
+    "name": "Предвидение",
+    "local": "Предвидение"
+  },
+  {
+    "id": "698197e3a5dc6923c70290fa",
+    "slug": "freedom-of-movement",
+    "name": "Свобода движений",
+    "local": "Свобода перемещения"
+  },
+  {
+    "id": "698197cba5dc6923c7028db9",
+    "slug": "freezing-sphere",
+    "name": "Морозный шар",
+    "local": "Ледяной шар Отилюка"
+  },
+  {
+    "id": "698197b7a5dc6923c7028b12",
+    "slug": "gaseous-form",
+    "name": "Газообразность",
+    "local": "Газообразная форма"
+  },
+  {
+    "id": "698197b6a5dc6923c7028ae1",
+    "slug": "gate",
+    "name": "Врата",
+    "local": "Врата"
+  },
+  {
+    "id": "698197b7a5dc6923c7028b19",
+    "slug": "geas",
+    "name": "Гейс",
+    "local": "Гейс"
+  },
+  {
+    "id": "698197d9a5dc6923c7028f9c",
+    "slug": "gentle-repose",
+    "name": "Посмертный покой",
+    "local": "Нетленные останки"
+  },
+  {
+    "id": "698197b8a5dc6923c7028b27",
+    "slug": "giant-insect",
+    "name": "Гигантское насекомое",
+    "local": "Гигантское насекомое"
+  },
+  {
+    "id": "698197b2a5dc6923c7028a55",
+    "slug": "glibness",
+    "name": "Бойкий язык",
+    "local": "Находчивость"
+  },
+  {
+    "id": "698197eca5dc6923c7029219",
+    "slug": "globe-of-invulnerability",
+    "name": "Сфера неуязвимости",
+    "local": "Сфера неуязвимости"
+  },
+  {
+    "id": "698197eca5dc6923c7029204",
+    "slug": "glyph-of-warding",
+    "name": "Сторожевая печать",
+    "local": "Охранная руна"
+  },
+  {
+    "id": "698197baa5dc6923c7028b6d",
+    "slug": "goodberry",
+    "name": "Добряника",
+    "local": "Добряника"
+  },
+  {
+    "id": "698197c8a5dc6923c7028d5e",
+    "slug": "grease",
+    "name": "Масло",
+    "local": ""
+  },
+  {
+    "id": "698197b6a5dc6923c7028af6",
+    "slug": "greater-invisibility",
+    "name": "Высшая невидимость",
+    "local": "Высшая невидимость"
+  },
+  {
+    "id": "698197b6a5dc6923c7028afd",
+    "slug": "greater-restoration",
+    "name": "Высшее восстановление",
+    "local": "Высшее восстановление"
+  },
+  {
+    "id": "698197eca5dc6923c702920b",
+    "slug": "guardian-of-faith",
+    "name": "Страж веры",
+    "local": "Страж веры"
+  },
+  {
+    "id": "698197d2a5dc6923c7028eae",
+    "slug": "guards-and-wards",
+    "name": "Охранные чары",
+    "local": "Стражи и обереги"
+  },
+  {
+    "id": "698197cba5dc6923c7028dce",
+    "slug": "guidance",
+    "name": "Наставление",
+    "local": "Наставление"
+  },
+  {
+    "id": "698197cba5dc6923c7028dc7",
+    "slug": "guiding-bolt",
+    "name": "Направляющий луч",
+    "local": "Направляющий снаряд"
+  },
+  {
+    "id": "698197d9a5dc6923c7028f8e",
+    "slug": "gust-of-wind",
+    "name": "Порыв ветра",
+    "local": "Порыв ветра"
+  },
+  {
+    "id": "698197d1a5dc6923c7028e92",
+    "slug": "hallow",
+    "name": "Освящение",
+    "local": "Святилище"
+  },
+  {
+    "id": "698197c1a5dc6923c7028c62",
+    "slug": "hallucinatory-terrain",
+    "name": "Иллюзорная местность",
+    "local": "Мираж"
+  },
+  {
+    "id": "698197d5a5dc6923c7028f1e",
+    "slug": "harm",
+    "name": "Повреждение",
+    "local": "Поражение"
+  },
+  {
+    "id": "698197f1a5dc6923c70292ba",
+    "slug": "haste",
+    "name": "Ускорение",
+    "local": "Ускорение"
+  },
+  {
+    "id": "698197c0a5dc6923c7028c4d",
+    "slug": "heal",
+    "name": "Излечение",
+    "local": "Исцеление"
+  },
+  {
+    "id": "698197c2a5dc6923c7028c93",
+    "slug": "healing-word",
+    "name": "Исцеляющее слово",
+    "local": "Лечащее слово"
+  },
+  {
+    "id": "698197e1a5dc6923c70290ad",
+    "slug": "heat-metal",
+    "name": "Раскаленный металл",
+    "local": "Раскалённый металл"
+  },
+  {
+    "id": "698197afa5dc6923c7028a01",
+    "slug": "hellish-rebuke",
+    "name": "Адское возмездие",
+    "local": "Адское возмездие"
+  },
+  {
+    "id": "698197d4a5dc6923c7028eed",
+    "slug": "heroes-feast",
+    "name": "Пир героев",
+    "local": "Пир героев"
+  },
+  {
+    "id": "698197b7a5dc6923c7028b20",
+    "slug": "heroism",
+    "name": "Героизм",
+    "local": "Героизм"
+  },
+  {
+    "id": "698197e4a5dc6923c702910f",
+    "slug": "hex",
+    "name": "Сглаз",
+    "local": "Сглаз"
+  },
+  {
+    "id": "698197b0a5dc6923c7028a32",
+    "slug": "hideous-laughter",
+    "name": "Безудержный смех",
+    "local": "Жуткий смех Таши"
+  },
+  {
+    "id": "698197d2a5dc6923c7028ec3",
+    "slug": "hold-monster",
+    "name": "Паралич чудовища",
+    "local": "Удержание чудовища"
+  },
+  {
+    "id": "698197d2a5dc6923c7028ebc",
+    "slug": "hold-person",
+    "name": "Паралич гуманоида",
+    "local": "Удержание личности"
+  },
+  {
+    "id": "698197afa5dc6923c7028a1d",
+    "slug": "holy-aura",
+    "name": "Аура святости",
+    "local": "Аура святости"
+  },
+  {
+    "id": "698197caa5dc6923c7028dab",
+    "slug": "hunters-mark",
+    "name": "Метка охотника",
+    "local": "Метка охотника"
+  },
+  {
+    "id": "698197bca5dc6923c7028bc8",
+    "slug": "hypnotic-pattern",
+    "name": "Завораживающий узор",
+    "local": "Гипнотический узор"
+  },
+  {
+    "id": "698197c6a5dc6923c7028d0a",
+    "slug": "ice-knife",
+    "name": "Ледяной нож",
+    "local": "Ледяной кинжал"
+  },
+  {
+    "id": "698197c5a5dc6923c7028cf5",
+    "slug": "ice-storm",
+    "name": "Ледяная буря",
+    "local": "Град"
+  },
+  {
+    "id": "698197d0a5dc6923c7028e7d",
+    "slug": "identify",
+    "name": "Опознание",
+    "local": "Опознание"
+  },
+  {
+    "id": "698197c1a5dc6923c7028c69",
+    "slug": "illusory-script",
+    "name": "Иллюзорные письмена",
+    "local": "Иллюзорные письмена"
+  },
+  {
+    "id": "698197bda5dc6923c7028bdd",
+    "slug": "imprisonment",
+    "name": "Заключение",
+    "local": "Заточение"
+  },
+  {
+    "id": "698197b8a5dc6923c7028b2e",
+    "slug": "incendiary-cloud",
+    "name": "Горючее облако",
+    "local": "Воспламеняющаяся туча"
+  },
+  {
+    "id": "698197cba5dc6923c7028dc0",
+    "slug": "inflict-wounds",
+    "name": "Нанесение ран",
+    "local": "Нанесение ран"
+  },
+  {
+    "id": "698197e2a5dc6923c70290d7",
+    "slug": "insect-plague",
+    "name": "Рой саранчи",
+    "local": "Нашествие насекомых"
+  },
+  {
+    "id": "698197c9a5dc6923c7028d81",
+    "slug": "instant-summons",
+    "name": "Мгновенные призывы",
+    "local": "Мгновенные вызовы Дромиджа"
+  },
+  {
+    "id": "698197cba5dc6923c7028dd5",
+    "slug": "invisibility",
+    "name": "Невидимость",
+    "local": "Невидимость"
+  },
+  {
+    "id": "698197b0a5dc6923c7028a2b",
+    "slug": "irresistible-dance",
+    "name": "Безудержная пляска",
+    "local": "Неудержимая пляска Отто"
+  },
+  {
+    "id": "698197dfa5dc6923c7029060",
+    "slug": "jump",
+    "name": "Прыжок",
+    "local": "Прыжок"
+  },
+  {
+    "id": "698197eca5dc6923c7029212",
+    "slug": "knock",
+    "name": "Стук",
+    "local": "Открывание"
+  },
+  {
+    "id": "698197c0a5dc6923c7028c38",
+    "slug": "legend-lore",
+    "name": "Знание легенд",
+    "local": "Знание легенд"
+  },
+  {
+    "id": "698197cca5dc6923c7028df1",
+    "slug": "lesser-restoration",
+    "name": "Низшее восстановление",
+    "local": "Малое восстановление"
+  },
+  {
+    "id": "698197c5a5dc6923c7028cee",
+    "slug": "levitate",
+    "name": "Левитация",
+    "local": "Левитация"
+  },
+  {
+    "id": "698197e3a5dc6923c70290ec",
+    "slug": "light",
+    "name": "Свет",
+    "local": "Свет"
+  },
+  {
+    "id": "698197f0a5dc6923c7029290",
+    "slug": "lightning-bolt",
+    "name": "Удар молнии",
+    "local": "Молния"
+  },
+  {
+    "id": "698197d6a5dc6923c7028f3a",
+    "slug": "locate-animals-or-plants",
+    "name": "Поиск животного или растения",
+    "local": "Поиск животных или растений"
+  },
+  {
+    "id": "698197d7a5dc6923c7028f4f",
+    "slug": "locate-creature",
+    "name": "Поиск существа",
+    "local": "Поиск существа"
+  },
+  {
+    "id": "698197d6a5dc6923c7028f41",
+    "slug": "locate-object",
+    "name": "Поиск предмета",
+    "local": "Поиск объекта"
+  },
+  {
+    "id": "698197e6a5dc6923c702914e",
+    "slug": "longstrider",
+    "name": "Скороход",
+    "local": "Скороход"
+  },
+  {
+    "id": "698197c7a5dc6923c7028d42",
+    "slug": "mage-armor",
+    "name": "Магический доспех",
+    "local": "Доспехи мага"
+  },
+  {
+    "id": "698197c7a5dc6923c7028d3b",
+    "slug": "mage-hand",
+    "name": "Магическая рука",
+    "local": "Волшебная рука"
+  },
+  {
+    "id": "698197c7a5dc6923c7028d49",
+    "slug": "magic-circle",
+    "name": "Магический круг",
+    "local": "Магический круг"
+  },
+  {
+    "id": "698197c4a5dc6923c7028cc4",
+    "slug": "magic-jar",
+    "name": "Колдовской сосуд",
+    "local": "Волшебный сосуд"
+  },
+  {
+    "id": "698197b4a5dc6923c7028aa9",
+    "slug": "magic-missile",
+    "name": "Волшебная стрела",
+    "local": "Волшебная стрела"
+  },
+  {
+    "id": "698197b5a5dc6923c7028ad3",
+    "slug": "magic-mouth",
+    "name": "Волшебный рот",
+    "local": "Волшебные уста"
+  },
+  {
+    "id": "698197b4a5dc6923c7028ab0",
+    "slug": "magic-weapon",
+    "name": "Волшебное оружие",
+    "local": "Магическое оружие"
+  },
+  {
+    "id": "698197b2a5dc6923c7028a71",
+    "slug": "magnificent-mansion",
+    "name": "Великолепный особняк",
+    "local": ""
+  },
+  {
+    "id": "698197d8a5dc6923c7028f6b",
+    "slug": "major-image",
+    "name": "Полноценный образ",
+    "local": "Образ"
+  },
+  {
+    "id": "698197c9a5dc6923c7028d73",
+    "slug": "mass-cure-wounds",
+    "name": "Массовое исцеление ран",
+    "local": "Множественное лечение ран"
+  },
+  {
+    "id": "698197c8a5dc6923c7028d6c",
+    "slug": "mass-heal",
+    "name": "Массовое излечение",
+    "local": "Множественное исцеление"
+  },
+  {
+    "id": "698197c9a5dc6923c7028d7a",
+    "slug": "mass-healing-word",
+    "name": "Массовое исцеляющее слово",
+    "local": "Множественное лечащее слово"
+  },
+  {
+    "id": "698197c8a5dc6923c7028d65",
+    "slug": "mass-suggestion",
+    "name": "Массовое внушение",
+    "local": "Множественное внушение"
+  },
+  {
+    "id": "698197c5a5dc6923c7028ce7",
+    "slug": "maze",
+    "name": "Лабиринт",
+    "local": "Лабиринт"
+  },
+  {
+    "id": "698197e7a5dc6923c702915c",
+    "slug": "meld-into-stone",
+    "name": "Слияние с камнем",
+    "local": "Слияние с камнем"
+  },
+  {
+    "id": "698197daa5dc6923c7028fb1",
+    "slug": "mending",
+    "name": "Починка",
+    "local": "Починка"
+  },
+  {
+    "id": "698197eaa5dc6923c70291d3",
+    "slug": "message",
+    "name": "Сообщение",
+    "local": "Сообщение"
+  },
+  {
+    "id": "698197caa5dc6923c7028da4",
+    "slug": "meteor-swarm",
+    "name": "Метеориты",
+    "local": "Метеоритный дождь"
+  },
+  {
+    "id": "698197e9a5dc6923c70291b7",
+    "slug": "mind-blank",
+    "name": "Сокрытие разума",
+    "local": "Сокрытие разума"
+  },
+  {
+    "id": "698197f0a5dc6923c702929e",
+    "slug": "mind-spike",
+    "name": "Укол разума",
+    "local": "Пронзание разума"
+  },
+  {
+    "id": "698197c8a5dc6923c7028d50",
+    "slug": "minor-illusion",
+    "name": "Малая иллюзия",
+    "local": "Малая иллюзия"
+  },
+  {
+    "id": "698197b5a5dc6923c7028acc",
+    "slug": "mirage-arcane",
+    "name": "Волшебный мираж",
+    "local": "Таинственный мираж"
+  },
+  {
+    "id": "698197bfa5dc6923c7028c31",
+    "slug": "mirror-image",
+    "name": "Зеркальное отражение",
+    "local": "Отражения"
+  },
+  {
+    "id": "698197cda5dc6923c7028e06",
+    "slug": "mislead",
+    "name": "Обманка",
+    "local": "Фальшивый двойник"
+  },
+  {
+    "id": "698197efa5dc6923c7029266",
+    "slug": "misty-step",
+    "name": "Туманный шаг",
+    "local": "Туманный шаг"
+  },
+  {
+    "id": "698197c8a5dc6923c7028d57",
+    "slug": "modify-memory",
+    "name": "Манипуляция памятью",
+    "local": "Изменение памяти"
+  },
+  {
+    "id": "698197c6a5dc6923c7028d26",
+    "slug": "moonbeam",
+    "name": "Лунный свет",
+    "local": "Лунный луч"
+  },
+  {
+    "id": "698197b9a5dc6923c7028b4a",
+    "slug": "move-earth",
+    "name": "Движение грунта",
+    "local": "Движение почвы"
+  },
+  {
+    "id": "698197cca5dc6923c7028dea",
+    "slug": "nondetection",
+    "name": "Необнаружимость",
+    "local": "Необнаружимость"
+  },
+  {
+    "id": "699198d55cdd824d27d668ef",
+    "slug": "pass-without-trace",
+    "name": "Бесследный шаг",
+    "local": "Бесследное передвижение"
+  },
+  {
+    "id": "698197dfa5dc6923c7029059",
+    "slug": "passwall",
+    "name": "Проход сквозь стену",
+    "local": "Создание прохода"
+  },
+  {
+    "id": "698197e4a5dc6923c702911d",
+    "slug": "phantasmal-force",
+    "name": "Сила фантазма",
+    "local": "Воображаемая сила"
+  },
+  {
+    "id": "698197efa5dc6923c702927b",
+    "slug": "phantasmal-killer",
+    "name": "Убийственный фантазм",
+    "local": "Воображаемый убийца"
+  },
+  {
+    "id": "698197f2a5dc6923c70292c1",
+    "slug": "phantom-steed",
+    "name": "Фантомный скакун",
+    "local": "Призрачный скакун"
+  },
+  {
+    "id": "698197d5a5dc6923c7028f09",
+    "slug": "planar-ally",
+    "name": "Планарный союзник",
+    "local": "Планарный союзник"
+  },
+  {
+    "id": "698197d4a5dc6923c7028f02",
+    "slug": "planar-binding",
+    "name": "Планарный слуга",
+    "local": "Планарные узы"
+  },
+  {
+    "id": "698197d4a5dc6923c7028efb",
+    "slug": "plane-shift",
+    "name": "Планарный переход",
+    "local": "Планарный переход"
+  },
+  {
+    "id": "698197e3a5dc6923c70290de",
+    "slug": "plant-growth",
+    "name": "Рост растений",
+    "local": "Рост растений"
+  },
+  {
+    "id": "698197b2a5dc6923c7028a63",
+    "slug": "poison-spray",
+    "name": "Брызги яда",
+    "local": "Ядовитые брызги"
+  },
+  {
+    "id": "698197d7a5dc6923c7028f64",
+    "slug": "polymorph",
+    "name": "Полиморф",
+    "local": "Превращение"
+  },
+  {
+    "id": "698197e7a5dc6923c702916a",
+    "slug": "power-word-heal",
+    "name": "Слово силы: излечение",
+    "local": "Слово силы: исцеление"
+  },
+  {
+    "id": "698197e7a5dc6923c7029171",
+    "slug": "power-word-kill",
+    "name": "Слово силы: смерть",
+    "local": "Слово силы: смерть"
+  },
+  {
+    "id": "698197e7a5dc6923c7029178",
+    "slug": "power-word-stun",
+    "name": "Слово силы: шок",
+    "local": "Слово силы: ошеломление"
+  },
+  {
+    "id": "698197c2a5dc6923c7028c9a",
+    "slug": "prayer-of-healing",
+    "name": "Исцеляющий молебен",
+    "local": "Молебен лечения"
+  },
+  {
+    "id": "698197c9a5dc6923c7028d88",
+    "slug": "prestidigitation",
+    "name": "Мелкие фокусы",
+    "local": "Фокусы"
+  },
+  {
+    "id": "698197e0a5dc6923c702908a",
+    "slug": "prismatic-spray",
+    "name": "Радужные брызги",
+    "local": "Радужные брызги"
+  },
+  {
+    "id": "698197e0a5dc6923c7029083",
+    "slug": "prismatic-wall",
+    "name": "Радужная стена",
+    "local": "Радужная стена"
+  },
+  {
+    "id": "698197c6a5dc6923c7028d18",
+    "slug": "private-sanctum",
+    "name": "Личное убежище",
+    "local": ""
+  },
+  {
+    "id": "698197e9a5dc6923c70291b0",
+    "slug": "produce-flame",
+    "name": "Создание пламени",
+    "local": "Сотворение пламени"
+  },
+  {
+    "id": "698197dea5dc6923c7029036",
+    "slug": "programmed-illusion",
+    "name": "Программируемая иллюзия",
+    "local": "Заданная иллюзия"
+  },
+  {
+    "id": "698197dea5dc6923c702903d",
+    "slug": "project-image",
+    "name": "Проекция образа",
+    "local": "Проекция"
+  },
+  {
+    "id": "698197bea5dc6923c7028c0e",
+    "slug": "protection-from-energy",
+    "name": "Защита от энергии",
+    "local": "Защита от энергии"
+  },
+  {
+    "id": "698197bea5dc6923c7028c00",
+    "slug": "protection-from-evil-and-good",
+    "name": "Защита от зла и от добра",
+    "local": "Защита от добра и зла"
+  },
+  {
+    "id": "698197bfa5dc6923c7028c15",
+    "slug": "protection-from-poison",
+    "name": "Защита от яда",
+    "local": "Защита от яда"
+  },
+  {
+    "id": "698197d2a5dc6923c7028eb5",
+    "slug": "purify-food-and-drink",
+    "name": "Очищение еды и питья",
+    "local": "Очищение пищи и питья"
+  },
+  {
+    "id": "698197b4a5dc6923c7028a9b",
+    "slug": "raise-dead",
+    "name": "Возвращение к жизни",
+    "local": "Оживление"
+  },
+  {
+    "id": "698197d1a5dc6923c7028e99",
+    "slug": "ray-of-enfeeblement",
+    "name": "Ослабляющий луч",
+    "local": "Луч слабости"
+  },
+  {
+    "id": "698197c5a5dc6923c7028d03",
+    "slug": "ray-of-frost",
+    "name": "Ледяной луч",
+    "local": "Луч холода"
+  },
+  {
+    "id": "698197c7a5dc6923c7028d2d",
+    "slug": "ray-of-sickness",
+    "name": "Луч болезни",
+    "local": "Луч болезни"
+  },
+  {
+    "id": "698197e2a5dc6923c70290c9",
+    "slug": "regenerate",
+    "name": "Регенерация",
+    "local": "Регенерация"
+  },
+  {
+    "id": "698197e2a5dc6923c70290d0",
+    "slug": "reincarnate",
+    "name": "Реинкарнация",
+    "local": "Реинкарнация"
+  },
+  {
+    "id": "698197e8a5dc6923c7029194",
+    "slug": "remove-curse",
+    "name": "Снятие проклятия",
+    "local": "Снятие проклятья"
+  },
+  {
+    "id": "698197e5a5dc6923c7029132",
+    "slug": "resilient-sphere",
+    "name": "Силовая сфера",
+    "local": "Упругий шар Отилюка"
+  },
+  {
+    "id": "698197eaa5dc6923c70291da",
+    "slug": "resistance",
+    "name": "Сопротивляемость",
+    "local": "Сопротивление"
+  },
+  {
+    "id": "698197b5a5dc6923c7028ada",
+    "slug": "resurrection",
+    "name": "Воскрешение",
+    "local": "Воскрешение"
+  },
+  {
+    "id": "698197cea5dc6923c7028e30",
+    "slug": "reverse-gravity",
+    "name": "Обратная гравитация",
+    "local": "Изменение тяготения"
+  },
+  {
+    "id": "698197b4a5dc6923c7028aa2",
+    "slug": "revivify",
+    "name": "Возрождение",
+    "local": "Возрождение"
+  },
+  {
+    "id": "698197f2a5dc6923c70292cf",
+    "slug": "rope-trick",
+    "name": "Фокус с веревкой",
+    "local": "Трюк с верёвкой"
+  },
+  {
+    "id": "698197e4a5dc6923c7029108",
+    "slug": "sacred-flame",
+    "name": "Священное пламя",
+    "local": "Священное пламя"
+  },
+  {
+    "id": "698197efa5dc6923c7029274",
+    "slug": "sanctuary",
+    "name": "Убежище",
+    "local": "Убежище"
+  },
+  {
+    "id": "698197d0a5dc6923c7028e76",
+    "slug": "scorching-ray",
+    "name": "Опаляющий луч",
+    "local": "Палящий луч"
+  },
+  {
+    "id": "698197eda5dc6923c7029227",
+    "slug": "scrying",
+    "name": "Тайновидение",
+    "local": "Наблюдение"
+  },
+  {
+    "id": "698197bba5dc6923c7028ba5",
+    "slug": "searing-smite",
+    "name": "Жгучая кара",
+    "local": "Палящая кара"
+  },
+  {
+    "id": "698197eda5dc6923c702922e",
+    "slug": "secret-chest",
+    "name": "Тайный сундук",
+    "local": "Потайной сундук Леомунда"
+  },
+  {
+    "id": "698197b3a5dc6923c7028a8d",
+    "slug": "see-invisibility",
+    "name": "Видение невидимого",
+    "local": "Видение невидимого"
+  },
+  {
+    "id": "698197c6a5dc6923c7028d11",
+    "slug": "seeming",
+    "name": "Личины",
+    "local": "Притворство"
+  },
+  {
+    "id": "698197d9a5dc6923c7028f95",
+    "slug": "sending",
+    "name": "Послание",
+    "local": "Послание"
+  },
+  {
+    "id": "698197c1a5dc6923c7028c5b",
+    "slug": "sequester",
+    "name": "Изоляция",
+    "local": "Изоляция"
+  },
+  {
+    "id": "698197caa5dc6923c7028d9d",
+    "slug": "shapechange",
+    "name": "Метаморфоза",
+    "local": "Преображение"
+  },
+  {
+    "id": "698197e0a5dc6923c7029091",
+    "slug": "shatter",
+    "name": "Разбивающий звук",
+    "local": "Дребезги"
+  },
+  {
+    "id": "698197f4a5dc6923c702931c",
+    "slug": "shield",
+    "name": "Щит",
+    "local": "Щит"
+  },
+  {
+    "id": "698197f5a5dc6923c7029323",
+    "slug": "shield-of-faith",
+    "name": "Щит веры",
+    "local": "Щит веры"
+  },
+  {
+    "id": "698197f4a5dc6923c7029307",
+    "slug": "shillelagh",
+    "name": "Шиллейла",
+    "local": "Дубинка"
+  },
+  {
+    "id": "698197e6a5dc6923c7029147",
+    "slug": "shining-smite",
+    "name": "Сияющая кара",
+    "local": "Сияющая кара"
+  },
+  {
+    "id": "698197f4a5dc6923c7029315",
+    "slug": "shocking-grasp",
+    "name": "Шоковое прикосновение",
+    "local": "Электрошок"
+  },
+  {
+    "id": "698197eea5dc6923c702925f",
+    "slug": "silence",
+    "name": "Тишина",
+    "local": "Тишина"
+  },
+  {
+    "id": "698197cca5dc6923c7028de3",
+    "slug": "silent-image",
+    "name": "Немой образ",
+    "local": "Безмолвный образ"
+  },
+  {
+    "id": "698197e6a5dc6923c7029140",
+    "slug": "simulacrum",
+    "name": "Симулякр",
+    "local": "Подобие"
+  },
+  {
+    "id": "698197eaa5dc6923c70291cc",
+    "slug": "sleep",
+    "name": "Сон",
+    "local": "Усыпление"
+  },
+  {
+    "id": "698197dfa5dc6923c7029067",
+    "slug": "sleet-storm",
+    "name": "Пурга",
+    "local": "Метель"
+  },
+  {
+    "id": "698197bda5dc6923c7028be4",
+    "slug": "slow",
+    "name": "Замедление",
+    "local": "Замедление"
+  },
+  {
+    "id": "698197f3a5dc6923c70292f9",
+    "slug": "sorcerous-burst",
+    "name": "Чародейский всплеск",
+    "local": "Чародейский выброс"
+  },
+  {
+    "id": "698197eba5dc6923c70291e1",
+    "slug": "spare-the-dying",
+    "name": "Спасение умирающего",
+    "local": "Уход за умирающим"
+  },
+  {
+    "id": "698197e1a5dc6923c7029098",
+    "slug": "speak-with-animals",
+    "name": "Разговор с животными",
+    "local": "Разговор с животными"
+  },
+  {
+    "id": "698197e1a5dc6923c702909f",
+    "slug": "speak-with-dead",
+    "name": "Разговор с мертвым",
+    "local": "Разговор с мёртвыми"
+  },
+  {
+    "id": "698197e1a5dc6923c70290a6",
+    "slug": "speak-with-plants",
+    "name": "Разговор с растениями",
+    "local": "Разговор с растениями"
+  },
+  {
+    "id": "698197d3a5dc6923c7028ed8",
+    "slug": "spider-climb",
+    "name": "Паучьи лапы",
+    "local": "Паучье лазание"
+  },
+  {
+    "id": "698197f4a5dc6923c702930e",
+    "slug": "spike-growth",
+    "name": "Шипастая поросль",
+    "local": "Поросль шипов"
+  },
+  {
+    "id": "698197dba5dc6923c7028fdb",
+    "slug": "spirit-guardians",
+    "name": "Призрачные стражи",
+    "local": "Духовные стражи"
+  },
+  {
+    "id": "698197dba5dc6923c7028fd4",
+    "slug": "spiritual-weapon",
+    "name": "Призрачное оружие",
+    "local": "Духовное оружие"
+  },
+  {
+    "id": "698197bfa5dc6923c7028c23",
+    "slug": "starry-wisp",
+    "name": "Звёздный огонёк",
+    "local": "Звёздный светлячок"
+  },
+  {
+    "id": "698197e8a5dc6923c7029186",
+    "slug": "stinking-cloud",
+    "name": "Смрадное облако",
+    "local": "Зловонное облако"
+  },
+  {
+    "id": "698197daa5dc6923c7028fbf",
+    "slug": "stone-shape",
+    "name": "Преображение камня",
+    "local": "Изменение формы камня"
+  },
+  {
+    "id": "698197c3a5dc6923c7028ca1",
+    "slug": "stoneskin",
+    "name": "Каменная кожа",
+    "local": "Каменная кожа"
+  },
+  {
+    "id": "698197b2a5dc6923c7028a6a",
+    "slug": "storm-of-vengeance",
+    "name": "Буря возмездия",
+    "local": "Гроза гнева"
+  },
+  {
+    "id": "698197b3a5dc6923c7028a94",
+    "slug": "suggestion",
+    "name": "Внушение",
+    "local": "Внушение"
+  },
+  {
+    "id": "698197dba5dc6923c7028fe2",
+    "slug": "summon-dragon",
+    "name": "Призыв духа дракона",
+    "local": "Вызов Дракона"
+  },
+  {
+    "id": "698197eaa5dc6923c70291c5",
+    "slug": "sunbeam",
+    "name": "Солнечный луч",
+    "local": "Солнечный луч"
+  },
+  {
+    "id": "698197eaa5dc6923c70291be",
+    "slug": "sunburst",
+    "name": "Солнечная вспышка",
+    "local": "Солнечный ожог"
+  },
+  {
+    "id": "698197e5a5dc6923c7029139",
+    "slug": "symbol",
+    "name": "Символ",
+    "local": "Знак"
+  },
+  {
+    "id": "698197eda5dc6923c702923c",
+    "slug": "telekinesis",
+    "name": "Телекинез",
+    "local": "Телекинез"
+  },
+  {
+    "id": "69919ad844cae2c3e5342dd9",
+    "slug": "telepathic-bond",
+    "name": "Телепатические узы",
+    "local": "Ментальная связь Рэри"
+  },
+  {
+    "id": "698197eea5dc6923c702924a",
+    "slug": "teleport",
+    "name": "Телепортация",
+    "local": "Телепортация"
+  },
+  {
+    "id": "698197c4a5dc6923c7028ce0",
+    "slug": "teleportation-circle",
+    "name": "Круг телепортации",
+    "local": "Круг телепортации"
+  },
+  {
+    "id": "698197eda5dc6923c7029220",
+    "slug": "thaumaturgy",
+    "name": "Тавматургия",
+    "local": "Чудотворство"
+  },
+  {
+    "id": "698197b8a5dc6923c7028b3c",
+    "slug": "thunderwave",
+    "name": "Громовая волна",
+    "local": "Волна грома"
+  },
+  {
+    "id": "698197d1a5dc6923c7028ea0",
+    "slug": "time-stop",
+    "name": "Остановка времени",
+    "local": "Остановка времени"
+  },
+  {
+    "id": "699196855cdd824d27d668b0",
+    "slug": "tiny-hut",
+    "name": "Хижина архимага",
+    "local": "Хижина Леомунда"
+  },
+  {
+    "id": "698197d7a5dc6923c7028f5d",
+    "slug": "tongues",
+    "name": "Полиглот",
+    "local": "Языки"
+  },
+  {
+    "id": "698197d3a5dc6923c7028edf",
+    "slug": "transport-via-plants",
+    "name": "Переход по растениям",
+    "local": "Путешествие через растения"
+  },
+  {
+    "id": "698197baa5dc6923c7028b74",
+    "slug": "tree-stride",
+    "name": "Древесный путь",
+    "local": "Древесный путь"
+  },
+  {
+    "id": "698197c2a5dc6923c7028c85",
+    "slug": "true-polymorph",
+    "name": "Истинный полиморф",
+    "local": "Истинное превращение"
+  },
+  {
+    "id": "698197c2a5dc6923c7028c7e",
+    "slug": "true-resurrection",
+    "name": "Истинное воскрешение",
+    "local": "Истинное воскрешение"
+  },
+  {
+    "id": "698197c1a5dc6923c7028c77",
+    "slug": "true-seeing",
+    "name": "Истинное видение",
+    "local": "Истинный взор"
+  },
+  {
+    "id": "698197b3a5dc6923c7028a7f",
+    "slug": "true-strike",
+    "name": "Верный удар",
+    "local": "Меткий удар"
+  },
+  {
+    "id": "698197f3a5dc6923c70292f2",
+    "slug": "tsunami",
+    "name": "Цунами",
+    "local": "Цунами"
+  },
+  {
+    "id": "698197cca5dc6923c7028ddc",
+    "slug": "unseen-servant",
+    "name": "Невидимый слуга",
+    "local": "Невидимый слуга"
+  },
+  {
+    "id": "698197c3a5dc6923c7028caf",
+    "slug": "vampiric-touch",
+    "name": "Касание вампира",
+    "local": "Прикосновение вампира"
+  },
+  {
+    "id": "698197f5a5dc6923c702932a",
+    "slug": "vicious-mockery",
+    "name": "Язвительная насмешка",
+    "local": "Злая насмешка"
+  },
+  {
+    "id": "699198325cdd824d27d668d9",
+    "slug": "vitriolic-sphere",
+    "name": "Едкая сфера",
+    "local": "Едкий шар"
+  },
+  {
+    "id": "698197cea5dc6923c7028e3e",
+    "slug": "wall-of-fire",
+    "name": "Огненная стена",
+    "local": "Огненная стена"
+  },
+  {
+    "id": "698197e5a5dc6923c702912b",
+    "slug": "wall-of-force",
+    "name": "Силовая стена",
+    "local": "Силовая стена"
+  },
+  {
+    "id": "698197eba5dc6923c70291fd",
+    "slug": "wall-of-ice",
+    "name": "Стена льда",
+    "local": "Ледяная стена"
+  },
+  {
+    "id": "698197c3a5dc6923c7028ca8",
+    "slug": "wall-of-stone",
+    "name": "Каменная стена",
+    "local": "Каменная стена"
+  },
+  {
+    "id": "698197eea5dc6923c7029251",
+    "slug": "wall-of-thorns",
+    "name": "Терновая стена",
+    "local": "Терновая стена"
+  },
+  {
+    "id": "698197bfa5dc6923c7028c1c",
+    "slug": "warding-bond",
+    "name": "Защитные узы",
+    "local": "Охраняющая связь"
+  },
+  {
+    "id": "698197bba5dc6923c7028b97",
+    "slug": "water-breathing",
+    "name": "Дыхание под водой",
+    "local": "Подводное дыхание"
+  },
+  {
+    "id": "698197f2a5dc6923c70292d6",
+    "slug": "water-walk",
+    "name": "Хождение по воде",
+    "local": "Хождение по воде"
+  },
+  {
+    "id": "698197d3a5dc6923c7028ed1",
+    "slug": "web",
+    "name": "Паутина",
+    "local": "Паутина"
+  },
+  {
+    "id": "698197bca5dc6923c7028bc1",
+    "slug": "weird",
+    "name": "Жуть",
+    "local": ""
+  },
+  {
+    "id": "698197dfa5dc6923c702906e",
+    "slug": "wind-walk",
+    "name": "Путешествие с ветром",
+    "local": "Хождение по ветру"
+  },
+  {
+    "id": "698197eba5dc6923c70291ef",
+    "slug": "wind-wall",
+    "name": "Стена ветра",
+    "local": "Стена ветров"
+  },
+  {
+    "id": "698197bba5dc6923c7028bac",
+    "slug": "wish",
+    "name": "Желание",
+    "local": "Желание"
+  },
+  {
+    "id": "698197e7a5dc6923c7029163",
+    "slug": "word-of-recall",
+    "name": "Слово возвращения",
+    "local": "Слово возврата"
+  },
+  {
+    "id": "698197caa5dc6923c7028d96",
+    "slug": "zone-of-truth",
+    "name": "Место истины",
+    "local": "Область истины"
+  }
+]
