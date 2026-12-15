@@ -41,7 +41,9 @@ public class MainActivity extends Activity {
     private final java.util.ArrayList<JSONObject> visibleSpells=new java.util.ArrayList<>(), visibleEquipment=new java.util.ArrayList<>();
     private int spellDrawn=0,equipmentDrawn=0;
     private boolean personalExtrasDrawn=false;
-    private String lastSpellGroup=null,lastEquipmentCategory="";
+    private String lastSpellGroup=null;
+    private final java.util.Set<String> openEquipmentSections=new java.util.HashSet<>();
+    private final java.util.Set<String> collapsedEquipmentSearch=new java.util.HashSet<>();
     private LinearLayout equipmentTable;
     private final android.os.Handler referenceHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private Runnable pendingReferenceSearch;
@@ -79,12 +81,36 @@ public class MainActivity extends Activity {
     private final String[] backgrounds={"Прислужник", "Ремесленник", "Шарлатан", "Преступник", "Артист", "Фермер", "Стражник", "Проводник", "Отшельник", "Торговец", "Благородный", "Мудрец", "Моряк", "Писец", "Солдат", "Скиталец"};
     private final String[] backgroundNotes={"Служение в храме и знание религиозных обрядов.","Обучение ремеслу и работа в мастерской.","Искусство обмана, подделок и перевоплощения.","Жизнь на грани закона и опыт подпольного мира.","Выступления перед публикой и жизнь на сцене.","Труд на земле и жизнь в сельской общине.","Дозор и служба по охране людей или места.","Путешествия по дикой местности и поиск пути.","Уединение вдали от привычной жизни общества.","Торговля товарами и заключение сделок.","Воспитание среди знати и придворные связи.","Учёба, исследования и поиск знаний.","Служба на корабле и жизнь в море.","Работа с письменными документами и книгами.","Военная служба и опыт боевой подготовки.","Жизнь в пути и умение выживать без дома."};
 
-    @Override public void onCreate(Bundle state) { super.onCreate(state); applyTheme(getSharedPreferences("MainActivity",MODE_PRIVATE).getInt("theme",DEFAULT_THEME)); enableLegacyLaunchers(); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG); load(); home(); checkForUpdates(false); }
+    @Override public void onCreate(Bundle state) { super.onCreate(state); applyTheme(getSharedPreferences("MainActivity",MODE_PRIVATE).getInt("theme",DEFAULT_THEME)); enableLegacyLaunchers(); updatePinnedIcon(true); getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG); load(); home(); checkForUpdates(false); }
     private void load() { try { characters=new JSONArray(getSharedPreferences("MainActivity",MODE_PRIVATE).getString("characters", "[]")); } catch(Exception e) { characters=new JSONArray(); } }
     private void save() { combat=null;combatOwner=null;guideProjection=null;guideOwner=null;getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("characters",characters.toString()).apply(); }
     private int dp(int n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
     private GradientDrawable shape(int color, int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); if(color==PANEL)d.setStroke(dp(1),LINE);else if(paper()&&(color==HEADER||color==PRIMARY))d.setStroke(dp(1),color==PRIMARY?0xffb28449:LINE); return d; }
-    private TextView text(String s,int size,int color,boolean bold) { TextView t=new TextView(this); t.setText(s); t.setTextColor(color); t.setTextSize(size); if(bold)t.setTypeface(paper()&&size>=15?Typeface.SERIF:Typeface.DEFAULT,Typeface.BOLD); return t; }
+    private BookFonts bookFonts;
+    private BookFonts bookFonts(){
+        if(bookFonts==null)bookFonts=new BookFonts(getResources());
+        return bookFonts;
+    }
+
+    private EditText inputField(){
+        EditText input=new EditText(this);
+        if(paper())input.setTypeface(bookFonts().ui);
+        return input;
+    }
+
+    private TextView text(String s,int size,int color,boolean bold) {
+        TextView t=new TextView(this);
+        t.setText(s);
+        t.setTextColor(color);
+        t.setTextSize(size);
+        if(paper()){
+            Typeface font=bookFonts().face(s,size,bold);
+            t.setTypeface(font);
+            if(font==bookFonts().heading)t.setTextSize(size+1);
+        }
+        else if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return t;
+    }
     private LinearLayout column() { LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
     private void space(LinearLayout l,int h) { Space s=new Space(this); l.addView(s,new LinearLayout.LayoutParams(1,dp(h))); }
     private void pressAnimation(View v) { v.setOnTouchListener((view,event)->{ switch(event.getActionMasked()){ case MotionEvent.ACTION_DOWN: view.animate().scaleX(.96f).scaleY(.96f).setDuration(100).start(); break; case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_UP: view.animate().scaleX(1f).scaleY(1f).setDuration(150).start(); break; } return false; }); }
@@ -109,9 +135,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if(body.getHeight()-extent()<pendingOffset){
-                    if(selectedTab==1&&spellDrawn<visibleSpells.size())appendSpells();
-                    else if(selectedTab==3&&equipmentDrawn<visibleEquipment.size())appendEquipment();
-                    else {finish();return;}
+                    if(!loadNextPage()){finish();return;}
                     postOnAnimation(this);
                 }else finish();
             }
@@ -133,17 +157,85 @@ public class MainActivity extends Activity {
         private float thumbHeight(){int h=extent();return Math.min(h,Math.max(dp(42),h*(float)h/Math.max(1,h+maxScroll())));}
         @Override protected void dispatchDraw(android.graphics.Canvas canvas){super.dispatchDraw(canvas);int max=maxScroll(),h=extent();if(max<=0||h<=0)return;float thumb=thumbHeight(),top=getScrollY()+getPaddingTop(),left=getWidth()-dp(6);paint.setColor((LINE&0x00ffffff)|0x88000000);canvas.drawRoundRect(left,top,left+dp(4),top+h,dp(2),dp(2),paint);float y=top+(h-thumb)*getScrollY()/max;paint.setColor(GOLD);canvas.drawRoundRect(left-dp(1),y,left+dp(5),y+thumb,dp(3),dp(3),paint);}
         private void seek(float y){int h=extent(),max=maxScroll();float available=h-thumbHeight();if(max>0&&available>0)scrollTo(0,Math.round(max*Math.max(0,Math.min(1,(y-getPaddingTop()-thumbHeight()/2)/available))));}
-        private void loadFast(){if(fastLoading||fastY<getHeight()-getPaddingBottom()-dp(90))return;fastLoading=true;postDelayed(()->{fastLoading=false;if(!isAttachedToWindow()||!dragging||fastY<getHeight()-getPaddingBottom()-dp(90))return;if(selectedTab==1&&spellDrawn<visibleSpells.size())appendSpells();else if(selectedTab==3&&equipmentDrawn<visibleEquipment.size())appendEquipment();else return;postOnAnimation(()->{if(dragging){seek(fastY);loadFast();}});},80);}
+        private void loadFast(){
+            if(fastLoading||fastY<getHeight()-getPaddingBottom()-dp(90))return;
+            fastLoading=true;
+            postDelayed(loadBatch,80);
+        }
+        private final Runnable resumeDrag=()->{
+            if(dragging&&isAttachedToWindow()){seek(fastY);loadFast();}
+        };
+        private final Runnable loadBatch=()->{
+            fastLoading=false;
+            if(!isAttachedToWindow()||!dragging||getChildAt(0)!=body||fastY<getHeight()-getPaddingBottom()-dp(90))return;
+            if(loadNextPage())postOnAnimation(resumeDrag);
+        };
+        private boolean loadNextPage(){
+            if(selectedTab==1&&spellDrawn<visibleSpells.size())appendSpells();
+            else if(selectedTab==3&&equipmentDrawn<visibleEquipment.size())appendEquipment();
+            else if(selectedTab==4&&beasts.drawn<beasts.visible.size())appendMonsters();
+            else return false;
+            return true;
+        }
+        void stopPageWork(){
+            cancelRestore();
+            dragging=fastLoading=false;
+            removeCallbacks(loadBatch);
+            removeCallbacks(resumeDrag);
+        }
+        @Override protected void onDetachedFromWindow(){
+            stopPageWork();
+            super.onDetachedFromWindow();
+        }
         @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e){if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&maxScroll()>0&&e.getX()>=getWidth()-dp(24)&&e.getY()>=getPaddingTop()&&e.getY()<=getHeight()-getPaddingBottom()){dragging=true;getParent().requestDisallowInterceptTouchEvent(true);fastY=e.getY();seek(fastY);loadFast();return true;}return super.onInterceptTouchEvent(e);}
         @Override public boolean onTouchEvent(android.view.MotionEvent e){if(dragging){if(e.getActionMasked()==MotionEvent.ACTION_MOVE||e.getActionMasked()==MotionEvent.ACTION_DOWN){fastY=e.getY();seek(fastY);loadFast();}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){dragging=false;performClick();}return true;}return super.onTouchEvent(e);}
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private TextView button(String title, Runnable action, boolean primary) { TextView t=text(title,14,TEXT,true); t.setGravity(Gravity.CENTER); t.setMinHeight(dp(46));t.setPadding(dp(12),dp(8),dp(12),dp(8)); t.setBackground(shape(primary?PRIMARY:PANEL,6)); pressAnimation(t); t.setOnClickListener(v->action.run()); return t; }
+    // Page offsets, filters and fold choices live independently of the view hierarchy.
+    private void releasePage(){
+        if(pendingSearch!=null)searchHandler.removeCallbacks(pendingSearch);
+        if(pendingReferenceSearch!=null)referenceHandler.removeCallbacks(pendingReferenceSearch);
+        pendingSearch=pendingReferenceSearch=null;
+        if(body!=null&&body.getParent() instanceof ThemedScrollView){
+            ThemedScrollView scroll=(ThemedScrollView)body.getParent();
+            scroll.setOnScrollChangeListener(null);
+            scroll.stopPageWork();
+        }
+        guideButtons.clear();
+        filterScrolls.clear();
+        visibleSpells.clear();
+        visibleEquipment.clear();
+        if(beasts!=null)beasts.visible.clear();
+        spellResults=equipmentTable=navigation=null;
+        imageLabel=null;
+        tabsVisible=false;
+    }
+
+    @Override protected void onDestroy(){
+        releasePage();
+        updateCheckId++;
+        updateHandler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
     private void start(String eyebrow,String title,String subtitle) {
-        guideButtons.clear(); tabsVisible=false; filterScrolls.clear(); root=column(); root.setClipToPadding(false);root.setPadding(dp(18),dp(16),dp(18),dp(10)); root.setOnApplyWindowInsetsListener((view,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();view.setPadding(dp(18),dp(16)+top,dp(18),dp(10)+bottom);return insets.consumeSystemWindowInsets();}); root.setBackgroundColor(BG); setContentView(root); root.requestApplyInsets();
-        topRow=new LinearLayout(this); topRow.setGravity(Gravity.CENTER_VERTICAL); boolean isReference=eyebrow.startsWith("Справочник"); TextView e=text(isReference?title+"  /  D&D 2024":eyebrow.toUpperCase(),isReference?18:11,isReference?TEXT:GOLD,true); e.setLetterSpacing(paper()?.035f:.085f);
+        releasePage();
+        root=column(); root.setClipToPadding(false);root.setPadding(dp(18),dp(16),dp(18),dp(10)); root.setOnApplyWindowInsetsListener((view,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();view.setPadding(dp(18),dp(16)+top,dp(18),dp(10)+bottom);return insets.consumeSystemWindowInsets();}); root.setBackgroundColor(BG); setContentView(root); root.requestApplyInsets();
+        topRow=new LinearLayout(this); topRow.setGravity(Gravity.CENTER_VERTICAL); boolean isReference=eyebrow.startsWith("Справочник"); TextView e=text(isReference?title+"  /  D&D 2024":eyebrow.toUpperCase(),isReference?18:11,isReference?TEXT:GOLD,true); if(paper())e.setTypeface(isReference?bookFonts().title:bookFonts().folio); e.setLetterSpacing(paper()?.035f:.085f);
         if(isReference){e.setPadding(0,0,dp(8),0);e.setTextColor(paper()?GOLD:TEXT);e.setMaxLines(1);fitLabel(e,getResources().getDisplayMetrics().widthPixels-dp(96));}
-         topRow.addView(e,new LinearLayout.LayoutParams(0,-2,1)); if(!eyebrow.startsWith("Новый герой")){ TextView menu=text("☰",24,TEXT,false); menu.setGravity(Gravity.CENTER); menu.setContentDescription("Открыть меню"); menu.setBackground(shape(PANEL,6)); topRow.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46))); pressAnimation(menu); menu.setOnClickListener(v->showMenu(menu)); } root.addView(topRow);
+         topRow.addView(e,new LinearLayout.LayoutParams(0,-2,1));
+        if(isReference){
+            fitLabel(e,getResources().getDisplayMetrics().widthPixels-dp(152));
+            ImageView searchAll=new ImageView(this);
+            searchAll.setImageResource(R.drawable.ic_search);
+            searchAll.setColorFilter(GOLD);
+            searchAll.setContentDescription("Поиск по справочнику");
+            searchAll.setScaleType(ImageView.ScaleType.CENTER);
+            searchAll.setOnClickListener(v->globalSearch());
+            topRow.addView(searchAll,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        }
+        if(!eyebrow.startsWith("Новый герой")){ TextView menu=text("☰",24,TEXT,false); menu.setGravity(Gravity.CENTER); menu.setContentDescription("Открыть меню"); menu.setBackground(shape(PANEL,6)); topRow.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46))); pressAnimation(menu); menu.setOnClickListener(v->showMenu(menu)); } root.addView(topRow);
         if(paper()){
             View rule=new View(this){
                 final android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -157,13 +249,16 @@ public class MainActivity extends Activity {
             };
             root.addView(rule,new LinearLayout.LayoutParams(-1,dp(11)));
         }else space(root,7);
-        headingRow=new LinearLayout(this);headingRow.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(title,29,TEXT,true); heading.setTypeface(Typeface.create("serif",Typeface.BOLD)); headingRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));if(!isReference)root.addView(headingRow); if(!isReference&&!subtitle.isEmpty()) { space(root,5); root.addView(text(subtitle,13,MUTED,false)); }
+        headingRow=new LinearLayout(this);headingRow.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(title,29,TEXT,true); heading.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD)); headingRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));if(!isReference)root.addView(headingRow); if(!isReference&&!subtitle.isEmpty()) { space(root,5); root.addView(text(subtitle,13,MUTED,false)); }
         space(root,isReference?8:18); ScrollView scroll=new ThemedScrollView(); scroll.setFillViewport(false); body=column(); scroll.addView(body); LinearLayout.LayoutParams scrollParams=new LinearLayout.LayoutParams(-1,0,1);scrollParams.rightMargin=-dp(10);scroll.setPadding(0,0,dp(10),0);root.addView(scroll,scrollParams); if(slideDirection!=0){ scroll.setAlpha(.35f); scroll.setTranslationX(dp(48)*slideDirection); scroll.animate().alpha(1f).translationX(0).setDuration(250).setInterpolator(new android.view.animation.DecelerateInterpolator()).start(); slideDirection=0; }
     }
-    private Dialog panelDialog(String title, LinearLayout content) { Dialog dialog=new Dialog(this); dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); LinearLayout panel=column(); panel.setPadding(dp(20),dp(20),dp(20),dp(20)); panel.setBackground(shape(PANEL,12)); TextView heading=text(title,21,TEXT,true); heading.setTypeface(Typeface.create("serif",Typeface.BOLD)); panel.addView(heading); space(panel,16); panel.addView(content); dialog.setContentView(panel); Window window=dialog.getWindow(); if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent); window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(460)),WindowManager.LayoutParams.WRAP_CONTENT); window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); window.setDimAmount(.65f); window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);} return dialog; }
+    private Dialog panelDialog(String title, LinearLayout content) { Dialog dialog=new Dialog(this); dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); LinearLayout panel=column(); panel.setPadding(dp(20),dp(20),dp(20),dp(20)); panel.setBackground(shape(PANEL,12)); TextView heading=text(title,21,TEXT,true); heading.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD)); panel.addView(heading); space(panel,16); panel.addView(content); dialog.setContentView(panel); Window window=dialog.getWindow(); if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent); window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(460)),WindowManager.LayoutParams.WRAP_CONTENT); window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); window.setDimAmount(.65f); window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);} return dialog; }
     private void showDialog(Dialog dialog) { dialog.show(); Window window=dialog.getWindow(); if(window!=null)window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-dp(40),dp(460)),WindowManager.LayoutParams.WRAP_CONTENT); }
     private void showInfo(String title,String message) { LinearLayout content=column(); content.addView(text(message,14,MUTED,false)); space(content,18); Dialog dialog=panelDialog(title,content); content.addView(button("Понятно",dialog::dismiss,true)); showDialog(dialog); }
-    private void showMenu(View anchor) { LinearLayout content=column(); Dialog dialog=panelDialog("Меню",content); content.addView(button("Список персонажей",()->{dialog.dismiss();home();},false)); space(content,9); content.addView(button("Настройки",()->{dialog.dismiss();settings();},false)); space(content,9); content.addView(button("Закрыть",dialog::dismiss,false)); showDialog(dialog); }
+    private void showMenu(View anchor) { LinearLayout content=column(); Dialog dialog=panelDialog("Меню",content);
+        content.addView(button("Поиск по справочнику",()->{dialog.dismiss();globalSearch();},false));space(content,9);
+        content.addView(button("Свои материалы",()->{dialog.dismiss();libraryDialog();},false));space(content,9);
+        content.addView(button("Список персонажей",()->{dialog.dismiss();home();},false)); space(content,9); content.addView(button("Настройки",()->{dialog.dismiss();settings();},false)); space(content,9); content.addView(button("Закрыть",dialog::dismiss,false)); showDialog(dialog); }
     private void fitLabel(TextView view,int pixels){
         float measured=view.getPaint().measureText(view.getText().toString());
         if(measured>pixels&&pixels>0)view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
@@ -211,23 +306,106 @@ public class MainActivity extends Activity {
     }
 
     private void applyTheme(int value){selectedTheme=value>=0&&value<themeColors.length?value:DEFAULT_THEME;int[] c=themeColors[selectedTheme];BG=c[0];PANEL=c[1];GOLD=c[2];TEXT=c[3];MUTED=c[4];LINE=c[5];HEADER=c[6];PRIMARY=c[7];barContrast();}
-    private void changeTheme(int value){if(value==selectedTheme){showThemes();return;}int oldScroll=body!=null&&body.getParent() instanceof ScrollView?((ScrollView)body.getParent()).getScrollY():0;applyTheme(value);getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putInt("theme",selectedTheme).apply();getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);updatePinnedIcon();int tab=selectedTab;if(tab==0){if(current==null)guestSheet();else sheet();}else if(tab==1)spellCatalog();else if(tab==2)reference(2);else if(tab==3)reference(3);else home();if(body!=null&&body.getParent() instanceof ScrollView){ScrollView scroll=(ScrollView)body.getParent();if(tab==1)scroll.post(()->restoreSpellScroll(scroll,oldScroll));else if(tab==3)scroll.post(()->restoreEquipmentScroll(scroll,oldScroll));else scroll.post(()->scroll.scrollTo(0,oldScroll));}showThemes();}
+    private void changeTheme(int value){if(value==selectedTheme){showThemes();return;}int oldScroll=body!=null&&body.getParent() instanceof ScrollView?((ScrollView)body.getParent()).getScrollY():0;applyTheme(value);getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putInt("theme",selectedTheme).apply();getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);updatePinnedIcon(false);int tab=selectedTab;if(tab==0){if(current==null)guestSheet();else sheet();}else if(tab==1)spellCatalog();else if(tab==2)reference(2);else if(tab==3||tab==4)reference(tab);else home();if(body!=null&&body.getParent() instanceof ScrollView){ScrollView scroll=(ScrollView)body.getParent();if(tab==1)scroll.post(()->restoreSpellScroll(scroll,oldScroll));else if(tab==4)scroll.post(()->((ThemedScrollView)scroll).restorePosition(oldScroll));else if(tab==3)scroll.post(()->restoreEquipmentScroll(scroll,oldScroll));else scroll.post(()->scroll.scrollTo(0,oldScroll));}showThemes();}
     private void showThemes(){LinearLayout content=column();LinearLayout wrapper=column();ScrollView list=new ScrollView(this);list.addView(content);wrapper.addView(list,new LinearLayout.LayoutParams(-1,0,1));Dialog dialog=panelDialog("Темы оформления",wrapper);content.addView(text("Выберите тему приложения. Цвет закреплённого ярлыка тоже изменится.",13,MUTED,false));space(content,12);for(int i=0;i<themeNames.length;i++){final int index=i;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),dp(8),dp(10),dp(8));row.setBackground(shape(i==selectedTheme?HEADER:PANEL,8));View swatch=new View(this);swatch.setBackground(shape(themeColors[i][2],6));row.addView(swatch,new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout labels=column();labels.setPadding(dp(12),0,0,0);labels.addView(text(themeNames[i],15,TEXT,true));labels.addView(text(themeNotes[i],12,MUTED,false));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView marker=text(i==selectedTheme?"✓":"›",21,i==selectedTheme?GOLD:MUTED,true);marker.setGravity(Gravity.CENTER);row.addView(marker,new LinearLayout.LayoutParams(dp(30),dp(40)));row.setContentDescription(themeNames[i]+(i==selectedTheme?", выбрана":""));row.setOnClickListener(v->{dialog.dismiss();changeTheme(index);});pressAnimation(row);row.setMinimumHeight(dp(58));content.addView(row,new LinearLayout.LayoutParams(-1,-2));space(content,7);}wrapper.addView(button("Готово",()->{dialog.dismiss();settings();},false));showDialog(dialog);}
     private void enableLegacyLaunchers(){android.content.pm.PackageManager pm=getPackageManager();for(String name:new String[]{".LauncherBlue",".LauncherGreen",".LauncherRed",".LauncherPurple"})try{android.content.ComponentName component=new android.content.ComponentName(this,getPackageName()+name);int state=pm.getComponentEnabledSetting(component);if(state==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED||state==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER)pm.setComponentEnabledSetting(component,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);}catch(IllegalArgumentException e){android.util.Log.w("Grimuar","Launcher unavailable",e);}}
-    private android.content.pm.ShortcutInfo homeShortcut(){int[] icons={R.mipmap.icon_blue,R.mipmap.icon_green,R.mipmap.icon_red,R.mipmap.icon_purple,R.mipmap.icon_book};Intent open=new Intent(this,MainActivity.class);open.setAction(Intent.ACTION_VIEW);return new android.content.pm.ShortcutInfo.Builder(this,"grimuar-home").setShortLabel("Гримуар").setLongLabel("Гримуар — персонажи и справочник").setIcon(android.graphics.drawable.Icon.createWithResource(this,icons[selectedTheme])).setIntent(open).setActivity(new android.content.ComponentName(this,getPackageName()+".LauncherBlue")).build();}
-    private void updatePinnedIcon(){try{android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);if(manager==null)return;for(android.content.pm.ShortcutInfo item:manager.getPinnedShortcuts())if("grimuar-home".equals(item.getId())){manager.updateShortcuts(java.util.Collections.singletonList(homeShortcut()));break;}}catch(Exception e){android.util.Log.w("Grimuar","Could not update pinned shortcut",e);}}
+    private android.content.pm.ShortcutInfo homeShortcut(){int[] icons={R.mipmap.icon_blue,R.mipmap.icon_green,R.mipmap.icon_red,R.mipmap.icon_purple,R.mipmap.icon_book};Intent open=new Intent(this,MainActivity.class);open.setAction(Intent.ACTION_VIEW);return new android.content.pm.ShortcutInfo.Builder(this,"grimuar-home").setShortLabel(getString(R.string.app_name)).setLongLabel(getString(R.string.app_name)).setIcon(android.graphics.drawable.Icon.createWithResource(this,icons[selectedTheme])).setIntent(open).setActivity(new android.content.ComponentName(this,getPackageName()+".LauncherBlue")).build();}
+    private void updatePinnedIcon(boolean onlyRename){try{android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);if(manager==null)return;for(android.content.pm.ShortcutInfo item:manager.getPinnedShortcuts())if("grimuar-home".equals(item.getId())){if(onlyRename&&getString(R.string.app_name).contentEquals(String.valueOf(item.getShortLabel())))break;manager.updateShortcuts(java.util.Collections.singletonList(homeShortcut()));break;}}catch(Exception e){android.util.Log.w("Grimuar","Could not update pinned shortcut",e);}}
     private void pinHomeShortcut(){android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);if(manager==null||!manager.isRequestPinShortcutSupported()){showInfo("Ярлык","Этот рабочий стол не поддерживает добавление ярлыков из приложения.");return;}try{if(!manager.requestPinShortcut(homeShortcut(),null))showInfo("Ярлык","Не удалось добавить ярлык на рабочий стол.");}catch(Exception e){showInfo("Ярлык","Не удалось добавить ярлык на рабочий стол.");}}
-    private void settings(){LinearLayout content=column();Dialog dialog=panelDialog("Настройки",content);content.addView(button("Темы · "+themeNames[selectedTheme],()->{dialog.dismiss();showThemes();},false));space(content,9);content.addView(button("Добавить ярлык на рабочий стол",()->{dialog.dismiss();pinHomeShortcut();},false));space(content,9);content.addView(button("Проверить обновления",()->{dialog.dismiss();checkForUpdates(true);},false));space(content,9);content.addView(button("Сохранить персонажей в файл",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"tavern-characters.json");startActivityForResult(intent,43);},false));space(content,9);content.addView(button("Восстановить персонажей",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,44);},false));space(content,9);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
+    private void settings(){LinearLayout content=column();Dialog dialog=panelDialog("Настройки",content);content.addView(button("Темы · "+themeNames[selectedTheme],()->{dialog.dismiss();showThemes();},false));space(content,9);content.addView(button("Добавить ярлык на рабочий стол",()->{dialog.dismiss();pinHomeShortcut();},false));space(content,9);content.addView(button("Проверить обновления",()->{dialog.dismiss();checkForUpdates(true);},false));space(content,9);content.addView(button("Сохранить персонажей в файл",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"DND-Pocket-Handbook-characters.json");startActivityForResult(intent,43);},false));space(content,9);content.addView(button("Восстановить персонажей",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,44);},false));space(content,9);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
     private void exportCharacters(Uri uri){try{JSONArray copy=new JSONArray(characters.toString());for(int i=0;i<copy.length();i++){JSONObject p=copy.getJSONObject(i);String path=p.optString("image");p.remove("image");if(!path.isEmpty()){File f=new File(path);if(!f.isFile()||f.length()>10*1024*1024)throw new IOException();{try(InputStream in=new FileInputStream(f);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);p.put("imageBase64",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));}}}}JSONObject backup=new JSONObject();backup.put("format","tavern-characters");backup.put("version",1);backup.put("characters",copy);try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();out.write(backup.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}showInfo("Сохранено","Персонажи и их изображения сохранены в файл.");}catch(Exception e){showInfo("Ошибка","Не удалось сохранить файл. Попробуйте выбрать другое место.");}}
-    private void importCharacters(Uri uri){try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>30*1024*1024)throw new IOException();out.write(b,0,n);}JSONObject backup=new JSONObject(out.toString("UTF-8"));if(!"tavern-characters".equals(backup.optString("format"))||backup.optInt("version")!=1)throw new IOException();JSONArray list=backup.getJSONArray("characters");java.util.HashSet<String> ids=new java.util.HashSet<>();for(int i=0;i<characters.length();i++)ids.add(characters.optJSONObject(i).optString("id"));JSONArray merged=new JSONArray(characters.toString());int added=0;for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String id=p.optString("id");if(id.isEmpty()||ids.contains(id))continue;if(!p.has("name")||!p.has("class"))throw new IOException();String encoded=p.optString("imageBase64");p.remove("imageBase64");p.put("image","");if(!encoded.isEmpty()){byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);if(bytes.length>10*1024*1024)throw new IOException();File f=new File(getFilesDir(),UUID.randomUUID()+".img");try(FileOutputStream file=new FileOutputStream(f)){file.write(bytes);}p.put("image",f.getAbsolutePath());}merged.put(p);ids.add(id);added++;}if(!getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("characters",merged.toString()).commit())throw new IOException();characters=merged;current=null;home();showInfo("Восстановлено","Добавлено персонажей: "+added+". Уже существующие персонажи сохранены без изменений.");}catch(Exception e){showInfo("Ошибка","Не удалось прочитать файл персонажей. Проверьте, что он создан приложением «Гримуар».");}}
+    private void importCharacters(Uri uri){try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>30*1024*1024)throw new IOException();out.write(b,0,n);}JSONObject backup=new JSONObject(out.toString("UTF-8"));if(!"tavern-characters".equals(backup.optString("format"))||backup.optInt("version")!=1)throw new IOException();JSONArray list=backup.getJSONArray("characters");java.util.HashSet<String> ids=new java.util.HashSet<>();for(int i=0;i<characters.length();i++)ids.add(characters.optJSONObject(i).optString("id"));JSONArray merged=new JSONArray(characters.toString());int added=0;for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String id=p.optString("id");if(id.isEmpty()||ids.contains(id))continue;if(!p.has("name")||!p.has("class"))throw new IOException();String encoded=p.optString("imageBase64");p.remove("imageBase64");p.put("image","");if(!encoded.isEmpty()){byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);if(bytes.length>10*1024*1024)throw new IOException();File f=new File(getFilesDir(),UUID.randomUUID()+".img");try(FileOutputStream file=new FileOutputStream(f)){file.write(bytes);}p.put("image",f.getAbsolutePath());}merged.put(p);ids.add(id);added++;}if(!getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("characters",merged.toString()).commit())throw new IOException();characters=merged;current=null;home();showInfo("Восстановлено","Добавлено персонажей: "+added+". Уже существующие персонажи сохранены без изменений.");}catch(Exception e){showInfo("Ошибка","Не удалось прочитать файл персонажей. Проверьте, что он создан приложением «"+getString(R.string.app_name)+"».");}}
     private static final String RELEASE_API="https://api.github.com/repos/HazelnutushKa/dnd-pocket-handbook-library/releases/latest";
     private int updateCheckId=0;
+    private final android.os.Handler updateHandler=new android.os.Handler(android.os.Looper.getMainLooper());
     private int compareVersions(String a,String b){String[] x=a.replaceFirst("^[vV]","").split("\\."),y=b.replaceFirst("^[vV]","").split("\\.");try{for(int i=0;i<Math.max(x.length,y.length);i++){int left=i<x.length?Integer.parseInt(x[i]):0,right=i<y.length?Integer.parseInt(y[i]):0;if(left!=right)return Integer.compare(left,right);}}catch(NumberFormatException e){return 0;}return 0;}
-    private void checkForUpdates(boolean manual){final int id=++updateCheckId;final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());if(manual)Toast.makeText(this,"Проверяем обновления…",Toast.LENGTH_SHORT).show();handler.postDelayed(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;if(manual)showInfo("Обновление","Проверка заняла больше 10 секунд. Попробуйте позже.");},10000);new Thread(()->{java.net.HttpURLConnection c=null;try{c=(java.net.HttpURLConnection)new java.net.URL(RELEASE_API).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("User-Agent","Tavern-Android");int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException();out.write(b,0,n);}}JSONObject release=new JSONObject(out.toString("UTF-8"));String version=release.optString("tag_name");String currentVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;String url="";JSONArray assets=release.optJSONArray("assets");if(assets!=null)for(int j=0;j<assets.length();j++){JSONObject asset=assets.optJSONObject(j);if(asset!=null&&"tavern-release.apk".equals(asset.optString("name"))){url=asset.optString("browser_download_url");break;}}final String apkUrl=url;handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;if(compareVersions(version,currentVersion)<=0){if(manual)showInfo("Обновление","У вас установлена актуальная версия.");return;}if(!apkUrl.startsWith("https://github.com/HazelnutushKa/dnd-pocket-handbook-library/releases/download/")){if(manual)showInfo("Обновление","В новой версии не найден файл приложения.");return;}LinearLayout content=column();Dialog dialog=panelDialog("Доступно обновление",content);content.addView(text("Версия "+version+". Открыть загрузку в браузере?",14,TEXT,false));space(content,14);content.addView(button("Скачать",()->{dialog.dismiss();downloadUpdate(apkUrl);},true));space(content,8);content.addView(button("Не сейчас",dialog::dismiss,false));showDialog(dialog);});}catch(Exception e){handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;if(manual)showInfo("Обновление","Не удалось проверить обновления. Проверьте подключение и повторите попытку.");});}finally{if(c!=null)c.disconnect();}},"update-check").start();}
+    private void checkForUpdates(boolean manual){final int id=++updateCheckId;final android.os.Handler handler=updateHandler;handler.removeCallbacksAndMessages(null);if(manual)Toast.makeText(this,"Проверяем обновления…",Toast.LENGTH_SHORT).show();handler.postDelayed(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;if(manual)showInfo("Обновление","Проверка заняла больше 10 секунд. Попробуйте позже.");},10000);new Thread(()->{java.net.HttpURLConnection c=null;try{c=(java.net.HttpURLConnection)new java.net.URL(RELEASE_API).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("User-Agent","Tavern-Android");int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException();out.write(b,0,n);}}JSONObject release=new JSONObject(out.toString("UTF-8"));String version=release.optString("tag_name");String currentVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;String url="";JSONArray assets=release.optJSONArray("assets");if(assets!=null)for(int j=0;j<assets.length();j++){JSONObject asset=assets.optJSONObject(j);if(asset!=null&&"tavern-release.apk".equals(asset.optString("name"))){url=asset.optString("browser_download_url");break;}}final String apkUrl=url;handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;handler.removeCallbacksAndMessages(null);if(compareVersions(version,currentVersion)<=0){if(manual)showInfo("Обновление","У вас установлена актуальная версия.");return;}if(!apkUrl.startsWith("https://github.com/HazelnutushKa/dnd-pocket-handbook-library/releases/download/")){if(manual)showInfo("Обновление","В новой версии не найден файл приложения.");return;}LinearLayout content=column();Dialog dialog=panelDialog("Доступно обновление",content);content.addView(text("Версия "+version+". Открыть загрузку в браузере?",14,TEXT,false));space(content,14);content.addView(button("Скачать",()->{dialog.dismiss();downloadUpdate(apkUrl);},true));space(content,8);content.addView(button("Не сейчас",dialog::dismiss,false));showDialog(dialog);});}catch(Exception e){handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;handler.removeCallbacksAndMessages(null);if(manual)showInfo("Обновление","Не удалось проверить обновления. Проверьте подключение и повторите попытку.");});}finally{if(c!=null)c.disconnect();}},"update-check").start();}
     private void downloadUpdate(String url){try{Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(url));startActivity(intent);}catch(Exception e){showInfo("Обновление","Не удалось открыть ссылку для скачивания. Попробуйте позже.");}}
     private void chooseLssImport(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain"});try{startActivityForResult(intent,46);}catch(Exception e){showInfo("Импорт","Не удалось открыть выбор файла.");}}
     private void importLssCharacter(Uri uri){LinearLayout content=column();content.addView(text("Читаем файл персонажа…",14,TEXT,false));Dialog progress=panelDialog("Импорт",content);progress.setCancelable(false);showDialog(progress);new Thread(()->{try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>10*1024*1024)throw new IOException("Файл слишком большой.");out.write(b,0,n);}String json=out.toString("UTF-8").replaceFirst("^\\uFEFF","");JSONObject source=new JSONObject(json);JSONArray catalog=readAsset("spells_ru.json"),index=readAsset("lss_spell_index.json");JSONObject imported=LssImporter.convert(source,catalog,index);runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();characters.put(imported);save();current=imported;sheet();JSONArray spells=imported.optJSONArray("spells");int missing=0;if(spells!=null)for(int j=0;j<spells.length();j++)if(spells.optJSONObject(j).optBoolean("unresolved"))missing++;showInfo("Персонаж импортирован",missing>0?"Импортирован "+imported.optString("name")+". Не найдены в справочнике: "+missing+" заклинаний; их исходные данные сохранены в листе.":"Импортирован "+imported.optString("name")+". Проверьте характеристики и особенности персонажа.");});}catch(Exception e){String message=e.getMessage();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();showInfo("Не удалось импортировать",message!=null&&message.startsWith("Поддерживается")?message:"Проверьте, что это JSON персонажа Long Story Short с именем, классом и данными листа.");});}},"lss-import").start();}
-    private void nav() { tabsVisible=true; navigation=new LinearLayout(this); navigation.setGravity(Gravity.BOTTOM); navigation.setPadding(0,dp(10),0,0); String[] labels={"Персонаж","Магия","Справочник","Снаряжение"}; String[] icons={"♟","✧","☷","▣"}; for(int i=0;i<labels.length;i++){ final int n=i; boolean active=i==selectedTab; LinearLayout tile=column(); tile.setGravity(Gravity.CENTER); tile.setPadding(dp(2),dp(5),dp(2),dp(4)); tile.setBackground(shape(active?HEADER:PANEL,5)); LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(0,dp(active?67:57),active?1.23f:1f); item.setMargins(dp(2),0,dp(2),0); navigation.addView(tile,item); TextView icon=text(icons[i],active?21:18,active?TEXT:MUTED,active); icon.setGravity(Gravity.CENTER); tile.addView(icon); TextView label=text(labels[i],active?11:10,active?TEXT:MUTED,active); label.setGravity(Gravity.CENTER); label.setSingleLine(true);label.setHorizontallyScrolling(false);label.setAutoSizeTextTypeUniformWithConfiguration(8,active?11:10,1,android.util.TypedValue.COMPLEX_UNIT_SP); label.setTypeface(Typeface.create("sans-serif",active?Typeface.BOLD:Typeface.NORMAL)); tile.addView(label); space(tile,3); View indicator=new View(this); indicator.setBackground(shape(active?GOLD:0x00000000,2)); tile.addView(indicator,new LinearLayout.LayoutParams(dp(active?22:14),dp(3))); pressAnimation(tile); tile.setOnClickListener(v->goTab(n)); if(active&&animateTab){tile.setScaleX(.88f);tile.setScaleY(.88f);tile.setAlpha(.6f);tile.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240).setInterpolator(new android.view.animation.OvershootInterpolator()).start();} } root.addView(navigation); animateTab=false; }
+    // IDs are stable page keys. Visual order also drives swipe direction.
+    private static final int[] NAV_ORDER={2,1,0,3,4};
+
+    private int tabPosition(int tab){
+        for(int i=0;i<NAV_ORDER.length;i++)if(NAV_ORDER[i]==tab)return i;
+        return -1;
+    }
+
+    private LinearLayout tabTile(String title,int drawable,boolean active,boolean hero,boolean compact){
+        int ink=active?TEXT:hero?GOLD:MUTED;
+        LinearLayout tile=column();
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(1),dp(3),dp(1),dp(2));
+        tile.setContentDescription(title);
+        tile.setSelected(active);
+        tile.setFocusable(true);
+        GradientDrawable background=shape(active?PRIMARY:PANEL,hero?10:6);
+        if(hero)background.setStroke(dp(active?2:1),GOLD);
+        tile.setBackground(background);
+        int size=compact?21:hero?29:active?25:22;
+        ImageView icon=new ImageView(this);
+        icon.setImageResource(drawable);
+        icon.setColorFilter(active&&paper()?GOLD:ink);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if(hero){
+            LinearLayout emblem=new LinearLayout(this);
+            emblem.setGravity(Gravity.CENTER);
+            for(int i=0;i<3;i++){
+                if(i==1)emblem.addView(icon,new LinearLayout.LayoutParams(dp(size),dp(size)));
+                else{
+                    View jewel=new View(this);
+                    jewel.setBackgroundColor(GOLD);
+                    jewel.setRotation(45);
+                    LinearLayout.LayoutParams jp=new LinearLayout.LayoutParams(dp(4),dp(4));
+                    jp.setMargins(dp(4),0,dp(4),0);
+                    emblem.addView(jewel,jp);
+                }
+            }
+            tile.addView(emblem);
+        }else tile.addView(icon,new LinearLayout.LayoutParams(dp(size),dp(size)));
+        space(tile,compact?2:3);
+        TextView label=text(title,11,ink,active);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        label.setHorizontallyScrolling(false);
+        label.setTypeface(paper()?(active?bookFonts().labelBold:bookFonts().label):Typeface.create("sans-serif",active?Typeface.BOLD:Typeface.NORMAL));
+        label.setAutoSizeTextTypeUniformWithConfiguration(7,compact||active?11:10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        tile.addView(label,new LinearLayout.LayoutParams(-1,dp(16)));
+        if(!compact){
+            space(tile,2);
+            View indicator=new View(this);
+            indicator.setBackground(shape(active?GOLD:0x00000000,2));
+            tile.addView(indicator,new LinearLayout.LayoutParams(dp(22),dp(3)));
+        }
+        pressAnimation(tile);
+        return tile;
+    }
+
+    private void nav(){
+        tabsVisible=true;
+        navigation=new LinearLayout(this);
+        navigation.setGravity(Gravity.BOTTOM);
+        navigation.setPadding(0,dp(6),0,0);
+        String[] labels={"Персонаж","Магия","Справочник","Снаряжение","Бестиарий"};
+        int[] icons={R.drawable.ic_nav_hero,R.drawable.ic_nav_magic,R.drawable.ic_nav_book,R.drawable.ic_nav_arms,R.drawable.ic_nav_beast};
+        for(int tab:NAV_ORDER){
+            boolean active=tab==selectedTab,hero=tab==0;
+            LinearLayout tile=tabTile(labels[tab],icons[tab],active,hero,false);
+            int height=hero?(active?71:67):(active?63:56);
+            LinearLayout.LayoutParams item=new LinearLayout.LayoutParams(0,dp(height),hero?1.08f:(tab==1||tab==4)?.90f:1.06f);
+            item.setMargins(dp(2),0,dp(2),0);
+            navigation.addView(tile,item);
+            tile.setOnClickListener(v->goTab(tab));
+            if(active&&animateTab){
+                tile.setScaleX(.88f);tile.setScaleY(.88f);tile.setAlpha(.6f);
+                tile.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(240)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+            }
+        }
+        root.addView(navigation);
+        animateTab=false;
+    }
     // Only keep the navigation state. Rebuild content from the current character on return.
     private final java.util.Map<String,Integer> pageOffsets=new java.util.HashMap<>();
     private final java.util.Map<String,Boolean> guideFolds=new java.util.HashMap<>();
@@ -237,6 +415,10 @@ public class MainActivity extends Activity {
     private boolean guideVisited;
 
     private void resetPages(){
+        beasts=allBeasts=savedBeasts=null;
+        magicGear=false;itemsVisited=false;savedItemsOnly=false;
+        gear=new MagicGear();otherGear=new MagicGear();otherGear.group=0;
+        stateQuery=itemQuery=otherItemQuery="";
         pageOffsets.clear();
         guideFolds.clear();
         guideVisited=false;
@@ -245,6 +427,8 @@ public class MainActivity extends Activity {
         expandedRuleSections.clear();
         collapsedSearchRules.clear();
         expandedEquipment.clear();
+        openEquipmentSections.clear();
+        collapsedEquipmentSearch.clear();
         rulesQuery=equipmentQuery=featQuery=spellQuery="";
         filterCharacterId="";
         mySpells=true;
@@ -258,7 +442,8 @@ public class MainActivity extends Activity {
             case 0:return "sheet/"+sheetPage;
             case 1:return mySpells?"magic/mine":"magic/all";
             case 2:return "guide/"+guideTab+"/"+(guideTab==0?guideClass:guideTab==1?guideRace:"");
-            default:return "equipment";
+            case 4:return favoritesOnly?"bestiary/saved":"bestiary/all";
+            default:return !magicGear?"equipment":savedItemsOnly?"equipment/favorites":"equipment/magic";
         }
     }
 
@@ -300,21 +485,21 @@ public class MainActivity extends Activity {
         }
         rememberPage();
         animateTab=true;
-        slideDirection=n>selectedTab?1:-1;
+        slideDirection=tabPosition(n)>tabPosition(selectedTab)?1:-1;
         if(n==0)sheet();
         else if(n==2&&!guideVisited)enterGuide();
         else reference(n);
         restorePage();
     }
-    @Override public boolean dispatchTouchEvent(MotionEvent event) { if(tabsVisible && selectedTab>=0){ if(event.getActionMasked()==MotionEvent.ACTION_DOWN){downX=event.getX();downY=event.getY();filterGesture=false;android.graphics.Rect bounds=new android.graphics.Rect();for(HorizontalScrollView row:filterScrolls)if(row.getGlobalVisibleRect(bounds)&&bounds.contains((int)event.getRawX(),(int)event.getRawY())){filterGesture=true;break;}} else if(event.getActionMasked()==MotionEvent.ACTION_UP&&!filterGesture){ float dx=event.getX()-downX, dy=event.getY()-downY; if(Math.abs(dx)>dp(90)&&Math.abs(dx)>Math.abs(dy)*1.5f){ int next=selectedTab+(dx<0?1:-1); if(next>=0&&next<4){ goTab(next); return true; } } } } return super.dispatchTouchEvent(event); }
+    @Override public boolean dispatchTouchEvent(MotionEvent event) { if(tabsVisible && selectedTab>=0){ if(event.getActionMasked()==MotionEvent.ACTION_DOWN){downX=event.getX();downY=event.getY();filterGesture=false;android.graphics.Rect bounds=new android.graphics.Rect();for(HorizontalScrollView row:filterScrolls)if(row.getGlobalVisibleRect(bounds)&&bounds.contains((int)event.getRawX(),(int)event.getRawY())){filterGesture=true;break;}} else if(event.getActionMasked()==MotionEvent.ACTION_UP&&!filterGesture){ float dx=event.getX()-downX, dy=event.getY()-downY; if(Math.abs(dx)>dp(90)&&Math.abs(dx)>Math.abs(dy)*1.5f){ int next=tabPosition(selectedTab)+(dx<0?1:-1); if(next>=0&&next<NAV_ORDER.length){ goTab(NAV_ORDER[next]); return true; } } } } return super.dispatchTouchEvent(event); }
     private LinearLayout card(LinearLayout parent) { LinearLayout c=column(); c.setPadding(dp(15),dp(15),dp(15),dp(15)); c.setBackground(shape(PANEL,14)); parent.addView(c,new LinearLayout.LayoutParams(-1,-2)); space(parent,10); return c; }
     private void animateIn(View v,int delay) { v.setAlpha(0f); v.setTranslationY(dp(12)); v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(280).start(); }
-    private void home() { resetPages();selectedTab=-1; start("Гримуар   /   D&D 2024", "Мои персонажи", "Ваши герои и их истории");
+    private void home() { resetPages();selectedTab=-1; start(getString(R.string.app_name)+"   /   D&D 2024", "Мои персонажи", "Ваши герои и их истории");
         LinearLayout bar=new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(14),dp(12),dp(14),dp(12)); bar.setBackground(shape(HEADER,8)); TextView count=text("ПЕРСОНАЖИ  ·  "+characters.length(),11,TEXT,true); count.setLetterSpacing(.08f); bar.addView(count,new LinearLayout.LayoutParams(0,-2,1)); body.addView(bar); space(body,16);
         if(characters.length()==0) { LinearLayout c=card(body); c.addView(text("Ваши истории начинаются здесь",18,TEXT,true)); space(c,8); c.addView(text("Создайте персонажа или откройте справочник без него.",14,MUTED,false)); animateIn(c,30); }
         else { body.addView(text("ВЫБЕРИТЕ ПЕРСОНАЖА",11,GOLD,true));space(body,9);HorizontalScrollView carousel=new HorizontalScrollView(this);carousel.setHorizontalScrollBarEnabled(false);carousel.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);carousel.setFillViewport(false);LinearLayout cards=new LinearLayout(this);carousel.addView(cards);for(int i=0;i<characters.length();i++){JSONObject p=characters.optJSONObject(i);if(p==null)continue;LinearLayout c=column();c.setPadding(dp(14),dp(14),dp(14),dp(14));c.setBackground(shape(PANEL,10));LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(190),dp(260));params.setMargins(0,0,dp(10),0);cards.addView(c,params);String path=p.optString("image");if(!path.isEmpty()&&new File(path).exists()){ImageView portrait=new ImageView(this);portrait.setImageURI(Uri.fromFile(new File(path)));portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);portrait.setBackground(shape(HEADER,6));c.addView(portrait,new LinearLayout.LayoutParams(-1,dp(130)));}else{TextView avatar=text("✦",42,GOLD,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(shape(HEADER,6));c.addView(avatar,new LinearLayout.LayoutParams(-1,dp(130)));}space(c,12);TextView name=text(p.optString("name"),18,TEXT,true);name.setMaxLines(2);c.addView(name);space(c,5);TextView summary=text(p.optString("species")+"\n"+p.optString("class")+" · ур. "+p.optInt("level"),13,MUTED,false);c.addView(summary);c.setContentDescription("Выбрать персонажа "+p.optString("name"));c.setOnClickListener(v->{current=p;sheet();});pressAnimation(c);animateIn(c,Math.min(i*60,300));}body.addView(carousel);space(body,14); }
         TextView add=button("＋   Создать персонажа",()->create(),false); body.addView(add); animateIn(add,120); space(body,12); TextView importButton=button("Импорт персонажа из JSON",this::chooseLssImport,false);body.addView(importButton);space(body,12); TextView guest=button("Войти без персонажа  →",()->{current=null;mySpells=true;reference(1);},false); body.addView(guest); animateIn(guest,180); }
-    private EditText field(LinearLayout parent,String label,String hint) { parent.addView(text(label,13,TEXT,true)); space(parent,6); EditText e=new EditText(this); e.setSingleLine(true); e.setTextColor(TEXT); e.setHintTextColor(MUTED); e.setHint(hint); e.setTextSize(15); e.setPadding(dp(12),dp(8),dp(12),dp(8)); e.setBackground(shape(PANEL,9)); parent.addView(e,new LinearLayout.LayoutParams(-1,dp(48))); space(parent,15); return e; }
+    private EditText field(LinearLayout parent,String label,String hint) { parent.addView(text(label,13,TEXT,true)); space(parent,6); EditText e=inputField(); e.setSingleLine(true); e.setTextColor(TEXT); e.setHintTextColor(MUTED); e.setHint(hint); e.setTextSize(15); e.setPadding(dp(12),dp(8),dp(12),dp(8)); e.setBackground(shape(PANEL,9)); parent.addView(e,new LinearLayout.LayoutParams(-1,dp(48))); space(parent,15); return e; }
     private class Choice { String[] items; int selected=0; java.util.function.IntConsumer listener; TextView view; Choice(LinearLayout parent,String label,String[] values){items=values; parent.addView(text(label,13,TEXT,true)); space(parent,6); view=button("",this::open,false); view.setGravity(Gravity.CENTER_VERTICAL); parent.addView(view,new LinearLayout.LayoutParams(-1,dp(48))); space(parent,15); refresh();} void refresh(){view.setText(items[selected]+"    ▾");view.setBackground(shape(PANEL,6));view.setPadding(dp(12),0,dp(12),0);sealOption(view,items[selected],false);} void setItems(String[] values){items=values;selected=0;refresh();} Object getSelectedItem(){return items[selected];} int getSelectedItemPosition(){return selected;} void onChange(java.util.function.IntConsumer l){listener=l; l.accept(selected);} void open(){LinearLayout content=column(); ScrollView scroll=new ScrollView(MainActivity.this); LinearLayout options=column(); scroll.addView(options); content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(items.length*56),dp(360)))); Dialog dialog=panelDialog("Выберите вариант",content); for(int i=0;i<items.length;i++){ final int index=i; TextView option=button((i==selected?"✓  ":"    ")+items[i],()->{selected=index;refresh();dialog.dismiss();if(listener!=null)listener.accept(index);},i==selected); option.setGravity(Gravity.CENTER_VERTICAL); sealOption(option,items[i],i==selected); options.addView(option); space(options,5); } space(content,10); content.addView(button("Отмена",dialog::dismiss,false)); showDialog(dialog); } }
     private Choice select(LinearLayout parent,String label,String[] items) { return new Choice(parent,label,items); }
     private String[] subclassOptions(String cls){if(subclassData==null)subclassData=readAsset("subclasses.json");for(int i=0;i<subclassData.length();i++){JSONObject group=subclassData.optJSONObject(i);if(group!=null&&cls.equals(group.optString("name"))){JSONArray arr=group.optJSONArray("subclasses");String[] options=new String[arr.length()+1];options[0]="Выберите подкласс";for(int j=0;j<arr.length();j++)options[j+1]=arr.optString(j);return options;}}return new String[]{"Выберите подкласс"};}
@@ -463,7 +648,7 @@ public class MainActivity extends Activity {
     private LinearLayout proficiencyRow(String label,ProficiencyMark mark){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,0,dp(5),0);row.addView(mark,new LinearLayout.LayoutParams(dp(40),dp(48)));TextView title=text(label,14,TEXT,false);title.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);row.addView(title,new LinearLayout.LayoutParams(0,-1,1));return row;}
     private LinearLayout numberStepper(EditText input,int min,int max){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);input.setGravity(Gravity.CENTER);input.setTextSize(18);input.setSingleLine(true);input.setBackground(shape(HEADER,6));input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(min<0?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));for(int delta:new int[]{-1,0,1}){if(delta==0){LinearLayout.LayoutParams middle=new LinearLayout.LayoutParams(0,-1,1);middle.setMargins(dp(6),0,dp(6),0);row.addView(input,middle);continue;}TextView control=text(delta<0?"−":"+",24,delta<0?0xffffa4a4:0xff9be3b0,true);control.setGravity(Gravity.CENTER);control.setBackground(shape(delta<0?0xff56363d:0xff355b48,6));control.setContentDescription(delta<0?"Уменьшить на 1":"Увеличить на 1");control.setOnClickListener(v->{long current;try{current=Long.parseLong(input.getText().toString().trim());}catch(NumberFormatException e){current=min;}long next=Math.max((long)min,Math.min((long)max,current+delta));input.setText(String.valueOf(next));input.setSelection(input.length());});row.addView(control,new LinearLayout.LayoutParams(dp(48),-1));}return row;}
     private void editCoinAmount(String label,JSONObject coin){LinearLayout content=column();content.addView(text(label,13,MUTED,false));space(content,8);EditText input=editorInput(coin.optString("value","0"),false);content.addView(numberStepper(input,0,999999999),new LinearLayout.LayoutParams(-1,dp(48)));space(content,12);Dialog dialog=panelDialog("Изменить значение",content);content.addView(button("Сохранить",()->{try{long number=Long.parseLong(input.getText().toString().trim());if(number<0||number>999999999)throw new NumberFormatException();coin.put("value",number);save();dialog.dismiss();redrawSheetKeepingScroll();}catch(NumberFormatException e){showInfo("Проверьте значение","Введите число от 0 до 999999999.");}catch(JSONException ignored){}},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
-    private void editCharacterNumber(String label,JSONObject section,String key,int min,int max){LinearLayout form=column();form.addView(text(label,13,MUTED,false));space(form,8);EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(17);input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(min<0?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));input.setPadding(dp(12),dp(8),dp(12),dp(8));input.setBackground(shape(HEADER,6));String original=section.optString(key,"");input.setText(original);input.setSelectAllOnFocus(true);form.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));space(form,12);Dialog dialog=panelDialog("Изменить значение",form);form.addView(button("Сохранить",()->{try{String v=input.getText().toString().trim();if(v.isEmpty()){section.remove(key);}else{int value=Integer.parseInt(v);if(value<min||value>max)throw new NumberFormatException();section.put(key,value);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(Exception e){showInfo("Проверьте значение","Введите число от "+min+" до "+max+" или оставьте поле пустым.");}},true));space(form,8);form.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
+    private void editCharacterNumber(String label,JSONObject section,String key,int min,int max){LinearLayout form=column();form.addView(text(label,13,MUTED,false));space(form,8);EditText input=inputField();input.setSingleLine(true);input.setTextSize(17);input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(min<0?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));input.setPadding(dp(12),dp(8),dp(12),dp(8));input.setBackground(shape(HEADER,6));String original=section.optString(key,"");input.setText(original);input.setSelectAllOnFocus(true);form.addView(input,new LinearLayout.LayoutParams(-1,dp(48)));space(form,12);Dialog dialog=panelDialog("Изменить значение",form);form.addView(button("Сохранить",()->{try{String v=input.getText().toString().trim();if(v.isEmpty()){section.remove(key);}else{int value=Integer.parseInt(v);if(value<min||value>max)throw new NumberFormatException();section.put(key,value);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(Exception e){showInfo("Проверьте значение","Введите число от "+min+" до "+max+" или оставьте поле пустым.");}},true));space(form,8);form.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void rollD20(String label,int modifier){int die=1+new java.security.SecureRandom().nextInt(20);showInfo(label,"к20: "+die+"  "+signed(modifier)+"  =  "+(die+modifier));}
     private void abilityActions(String label,String key){JSONObject abilities=characterSection("abilities");LinearLayout content=column();Dialog dialog=panelDialog(label,content);if(abilities.has(key)){int score=abilities.optInt(key),mod=abilityModifier(score);content.addView(text("Значение: "+score+"  ·  модификатор "+signed(mod),14,MUTED,false));space(content,12);content.addView(button("Бросить проверку к20",()->{dialog.dismiss();rollD20(label,mod);},true));space(content,8);}content.addView(button("Изменить характеристику",()->{dialog.dismiss();editCharacterNumber(label,abilities,key,1,30);},false));space(content,8);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
     private TextView smallCounter(String label,Runnable action){TextView v=text(label,20,GOLD,true);v.setGravity(Gravity.CENTER);v.setBackground(shape(HEADER,6));v.setMinWidth(dp(38));v.setMinHeight(dp(38));pressAnimation(v);v.setOnClickListener(w->action.run());return v;}
@@ -491,12 +676,12 @@ public class MainActivity extends Activity {
     private int orderSkillBonus(JSONObject sheet,String skill){if(sheet==null||current==null)return 0;JSONObject choices=sheet.optJSONObject("creationChoices"),abilities=effectiveAbilities();if(abilities==null||!abilities.has("wis"))return 0;return CharacterRules.orderSkillBonus(current.optString("class"),effects().order.isEmpty()?(choices==null?"":choices.optString("order")):effects().order,skill,abilities.optInt("wis"));}
     private int skillProficiency(int proficiency,int mastery){return CharacterRules.skillProficiencyBonus(proficiency,mastery,hasNamedFeature("Мастер на все руки")||current!=null&&"Бард".equals(current.optString("class"))&&current.optInt("level",1)>=2);}
     private int proficiencyMultiplier(JSONObject object){if(object==null)return 0;Object value=object.opt("isProf");if(value instanceof Boolean)return (Boolean)value?1:0;return Math.max(0,Math.min(2,object.optInt("isProf",0)));}
-    private void renderSkills(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;JSONObject abilities=sheet.optJSONObject("abilities"),skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");if(abilities==null||abilities.length()==0)return;int proficiency=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);LinearLayout group=card(body);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(text("НАВЫКИ И СПАСБРОСКИ",11,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("▾",18,GOLD,true);header.addView(arrow);group.addView(header);LinearLayout content=column();content.setVisibility(View.GONE);group.addView(content);header.setContentDescription("Развернуть навыки и спасброски");header.setOnClickListener(w->{boolean show=content.getVisibility()!=View.VISIBLE;content.setVisibility(show?View.VISIBLE:View.GONE);arrow.setText(show?"▴":"▾");header.setContentDescription((show?"Свернуть":"Развернуть")+" навыки и спасброски");});String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};space(content,8);content.addView(text("Бонус мастерства: "+signed(proficiency)+" · нажмите для броска",12,MUTED,false));for(int i=0;i<keys.length;i++){final int n=i;String base=bases[i];if(!abilities.has(base))continue;JSONObject skill=skills==null?null:skills.optJSONObject(keys[i]);int mult=proficiencyMultiplier(skill),modifier=abilityModifier(abilities.optInt(base))+skillProficiency(proficiency,mult);TextView item=text((mult>0?"◆  ":"◇  ")+labels[i]+"    "+signed(modifier),13,TEXT,false);item.setPadding(dp(5),dp(8),dp(5),dp(8));item.setOnClickListener(w->rollD20(labels[n],modifier));content.addView(item);}space(content,6);content.addView(text("СПАСБРОСКИ",11,GOLD,true));String[] akeys={"str","dex","con","int","wis","cha"},anames={"Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма"};for(int i=0;i<akeys.length;i++){final int n=i;if(!abilities.has(akeys[i]))continue;JSONObject entry=saves==null?null:saves.optJSONObject(akeys[i]);int mult=proficiencyMultiplier(entry),modifier=abilityModifier(abilities.optInt(akeys[i]))+proficiency*mult;TextView item=text((mult>0?"◆  ":"◇  ")+anames[i]+"    "+signed(modifier),13,TEXT,false);item.setPadding(dp(5),dp(8),dp(5),dp(8));item.setOnClickListener(w->rollD20("Спасбросок: "+anames[n],modifier));content.addView(item);}content.addView(text("Бонусы предметов и эффектов пока не учитываются автоматически.",11,MUTED,false));}
+    private void renderSkills(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;JSONObject abilities=sheet.optJSONObject("abilities"),skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");if(abilities==null||abilities.length()==0)return;int proficiency=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);LinearLayout group=card(body);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);header.addView(text("НАВЫКИ И СПАСБРОСКИ",11,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("▾",18,GOLD,true);header.addView(arrow);group.addView(header);Fold content=new Fold();content.setVisibility(View.GONE);group.addView(content);header.setContentDescription("Развернуть навыки и спасброски");header.setOnClickListener(w->{boolean show=!foldedOpen(content);unfold(content,show,null);arrow.setText(show?"▴":"▾");header.setContentDescription((show?"Свернуть":"Развернуть")+" навыки и спасброски");});String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};space(content,8);content.addView(text("Бонус мастерства: "+signed(proficiency)+" · нажмите для броска",12,MUTED,false));for(int i=0;i<keys.length;i++){final int n=i;String base=bases[i];if(!abilities.has(base))continue;JSONObject skill=skills==null?null:skills.optJSONObject(keys[i]);int mult=proficiencyMultiplier(skill),modifier=abilityModifier(abilities.optInt(base))+skillProficiency(proficiency,mult);TextView item=text((mult>0?"◆  ":"◇  ")+labels[i]+"    "+signed(modifier),13,TEXT,false);item.setPadding(dp(5),dp(8),dp(5),dp(8));item.setOnClickListener(w->rollD20(labels[n],modifier));content.addView(item);}space(content,6);content.addView(text("СПАСБРОСКИ",11,GOLD,true));String[] akeys={"str","dex","con","int","wis","cha"},anames={"Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма"};for(int i=0;i<akeys.length;i++){final int n=i;if(!abilities.has(akeys[i]))continue;JSONObject entry=saves==null?null:saves.optJSONObject(akeys[i]);int mult=proficiencyMultiplier(entry),modifier=abilityModifier(abilities.optInt(akeys[i]))+proficiency*mult;TextView item=text((mult>0?"◆  ":"◇  ")+anames[i]+"    "+signed(modifier),13,TEXT,false);item.setPadding(dp(5),dp(8),dp(5),dp(8));item.setOnClickListener(w->rollD20("Спасбросок: "+anames[n],modifier));content.addView(item);}content.addView(text("Бонусы предметов и эффектов пока не учитываются автоматически.",11,MUTED,false));}
 
-    private LinearLayout expandable(String key,String title){LinearLayout box=card(body);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView name=text(title,13,GOLD,true);header.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text(expandedSheetSections.contains(key)?"▴":"▾",20,GOLD,true);header.addView(arrow);header.setPadding(0,dp(6),0,dp(6));box.addView(header);LinearLayout content=column();box.addView(content);content.setVisibility(expandedSheetSections.contains(key)?View.VISIBLE:View.GONE);header.setOnClickListener(v->{boolean open=content.getVisibility()!=View.VISIBLE;if(open)expandedSheetSections.add(key);else expandedSheetSections.remove(key);android.transition.TransitionManager.beginDelayedTransition(box);content.setVisibility(open?View.VISIBLE:View.GONE);arrow.setText(open?"▴":"▾");});return content;}
+    private LinearLayout expandable(String key,String title){LinearLayout box=card(body);LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView name=text(title,13,GOLD,true);header.addView(name,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text(expandedSheetSections.contains(key)?"▴":"▾",20,GOLD,true);header.addView(arrow);header.setPadding(0,dp(6),0,dp(6));box.addView(header);Fold content=new Fold();box.addView(content);content.setVisibility(expandedSheetSections.contains(key)?View.VISIBLE:View.GONE);header.setOnClickListener(v->{boolean open=!foldedOpen(content);if(open)expandedSheetSections.add(key);else expandedSheetSections.remove(key);unfold(content,open,null);arrow.setText(open?"▴":"▾");});return content;}
     private void renderAbilityDetails(LinearLayout grid,String key,String label){JSONObject sheet=current.optJSONObject("sheet"),abilities=effectiveAbilities(),skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");LinearLayout area=column();area.setPadding(dp(9),dp(8),dp(9),dp(8));area.setBackground(shape(PANEL,6));grid.addView(area);area.addView(button(label+" · бросок / изменить",()->abilityActions(label,key),false));if(!abilities.has(key)){area.addView(text("Задайте характеристику для расчёта.",12,MUTED,false));return;}int prof=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4),base=abilityModifier(abilities.optInt(key));JSONObject save=saves==null?null:saves.optJSONObject(key);int saveMult=proficiencyMultiplier(save),saveBonus=base+prof*saveMult+protection();TextView saving=text((saveMult>0?"◆  ":"◇  ")+"Спасбросок  "+signed(saveBonus),13,TEXT,true);saving.setPadding(dp(4),dp(10),dp(4),dp(10));saving.setOnClickListener(v->rollD20("Спасбросок: "+label,saveBonus));area.addView(saving);String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};for(int i=0;i<keys.length;i++){if(!key.equals(bases[i]))continue;JSONObject entry=skills==null?null:skills.optJSONObject(keys[i]);int mult=proficiencyMultiplier(entry),bonus=base+charm(key)+skillProficiency(prof,mult)+orderSkillBonus(sheet,keys[i]);String skillName=labels[i];TextView item=text((mult>0?"◆  ":"◇  ")+skillName+"  "+signed(bonus),13,TEXT,false);item.setPadding(dp(4),dp(9),dp(4),dp(9));item.setOnClickListener(v->rollD20(skillName,bonus));area.addView(item);}area.addView(text("Бонус мастерства "+signed(prof)+"; эффекты предметов не учтены.",11,MUTED,false));}
 
-    private void chooseArmor(){JSONObject state=characterSection("armor");if(equipmentData==null)equipmentData=readAsset("equipment.json");LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(320)));Dialog dialog=panelDialog("Доспех",content);content.addView(text("Щит учитывается при выборе обычного доспеха. КД из листа вводится целиком.",11,MUTED,false));Runnable chooseManual=()->{try{state.put("mode","imported");state.put("name","КД из листа");save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}};options.addView(button("КД из листа / особая защита",chooseManual,false));space(options,5);options.addView(button("Без доспеха · авторасчёт",()->setArmor(state,dialog,"unarmored","Без доспеха",10),false));space(options,5);for(int i=0;i<equipmentData.length();i++){JSONObject item=equipmentData.optJSONObject(i);if(item==null||!item.has("armor")||item.optString("category").equals("Щит"))continue;String category=item.optString("category"),mode=category.startsWith("Лёгкий")?"light":category.startsWith("Средний")?"medium":"heavy",name=item.optString("name"),raw=item.optString("armor");int base;try{base=Integer.parseInt(raw.split(" ")[0]);}catch(Exception e){continue;}options.addView(button(name+" · "+raw,()->setArmor(state,dialog,mode,name,base),false));space(options,5);}space(content,8);boolean shield=state.optBoolean("shield");content.addView(button(shield?"✓ Щит надет (+2)":"Щит не надет",()->{try{state.put("shield",!state.optBoolean("shield"));save();dialog.dismiss();redrawSheetKeepingScroll();chooseArmor();}catch(JSONException ignored){}},shield));space(content,6);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
+    private void chooseArmor(){JSONObject state=characterSection("armor");if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(320)));Dialog dialog=panelDialog("Доспех",content);content.addView(text("Щит учитывается при выборе обычного доспеха. КД из листа вводится целиком.",11,MUTED,false));Runnable chooseManual=()->{try{state.put("mode","imported");state.put("name","КД из листа");save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}};options.addView(button("КД из листа / особая защита",chooseManual,false));space(options,5);options.addView(button("Без доспеха · авторасчёт",()->setArmor(state,dialog,"unarmored","Без доспеха",10),false));space(options,5);for(int i=0;i<equipmentData.length();i++){JSONObject item=equipmentData.optJSONObject(i);if(item==null||!item.has("armor")||item.optString("category").equals("Щит"))continue;String category=item.optString("category"),mode=category.startsWith("Лёгкий")?"light":category.startsWith("Средний")?"medium":"heavy",name=item.optString("name"),raw=item.optString("armor");int base;try{base=Integer.parseInt(raw.split(" ")[0]);}catch(Exception e){continue;}options.addView(button(name+" · "+raw,()->setArmor(state,dialog,mode,name,base),false));space(options,5);}space(content,8);boolean shield=state.optBoolean("shield");content.addView(button(shield?"✓ Щит надет (+2)":"Щит не надет",()->{try{state.put("shield",!state.optBoolean("shield"));save();dialog.dismiss();redrawSheetKeepingScroll();chooseArmor();}catch(JSONException ignored){}},shield));space(content,6);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
     private void setArmor(JSONObject state,Dialog dialog,String mode,String name,int base){try{state.put("mode",mode);state.put("name",name);state.put("base",base);state.remove("formula");save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}}
     private String featureGroup(JSONObject item){String category=item.optString("category");if(!category.isEmpty())return category;String block=item.optString("lssBlock"),label=item.optString("lssLabel").toLowerCase(java.util.Locale.ROOT);if(label.contains("рас"))return "Раса";if(label.contains("класс"))return "Класс";if(label.contains("предыстор"))return "Предыстория";if(block.equals("feats"))return "Черты";return item.optString("source").equals("lss")?"Не определено":"Свои особенности";}
     private void enrichFeatureOrigins(){JSONObject original=current.optJSONObject("lssOriginal");JSONArray features=current.optJSONArray("features");if(original==null||features==null)return;boolean needed=false;for(int i=0;i<features.length();i++){JSONObject f=features.optJSONObject(i);if(f!=null&&f.optString("source").equals("lss")&&!f.has("lssBlock")){needed=true;break;}}if(!needed)return;try{JSONObject data=original.optJSONObject("data");if(data==null&&original.opt("data") instanceof String)data=new JSONObject(original.optString("data"));JSONObject blocks=data==null?null:data.optJSONObject("text");if(blocks==null)return;for(int i=0;i<features.length();i++){JSONObject f=features.optJSONObject(i);if(f==null||!f.optString("source").equals("lss")||f.has("lssBlock"))continue;String title=f.optString("title").toLowerCase(java.util.Locale.ROOT);for(String key:new String[]{"features","traits","allies","feats","attacks","items"}){JSONObject block=blocks.optJSONObject(key);if(block==null||title.isEmpty()||!LssImporter.textBlock(blocks,key).toLowerCase(java.util.Locale.ROOT).contains(title))continue;f.put("lssBlock",key);f.put("lssLabel",block.optString("customLabel"));break;}if(!f.has("lssBlock"))f.put("lssBlock","");}save();}catch(Exception ignored){}}
@@ -504,8 +689,8 @@ public class MainActivity extends Activity {
     private void chooseFeatureGroup(JSONObject item){LinearLayout content=column();Dialog dialog=panelDialog("Источник особенности",content);for(String group:new String[]{"Класс","Подкласс","Раса","Предыстория","Черты","Свои особенности","Не определено"}){content.addView(button(group,()->{try{item.put("category",group);save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},false));space(content,4);}showDialog(dialog);}
     private void renderImportedDetails(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;JSONObject notes=sheet.optJSONObject("notes");JSONArray weapons=sheet.optJSONArray("weapons");LinearLayout weaponBox=expandable("weapons","ОРУЖИЕ");if(weapons==null||weapons.length()==0)weaponBox.addView(text("Оружие не указано в листе.",13,MUTED,false));else{LinearLayout heading=new LinearLayout(this);for(String t:new String[]{"НАЗВАНИЕ","АТАКА","УРОН"}){TextView h=text(t,10,GOLD,true);heading.addView(h,new LinearLayout.LayoutParams(0,-2,t.equals("НАЗВАНИЕ")?1.5f:1f));}weaponBox.addView(heading);for(int i=0;i<weapons.length();i++){JSONObject w=weapons.optJSONObject(i);if(w==null)continue;LinearLayout row=new LinearLayout(this);row.setPadding(0,dp(9),0,dp(9));for(String[] field:new String[][]{{"name","1.5"},{"mod","1"},{"dmg","1"}}){JSONObject val=w.optJSONObject(field[0]);String v=val==null?"—":val.optString("value","—");if(field[0].equals("dmg")){JSONObject type=w.optJSONObject("dmgType");if(type!=null&&!type.optString("value").isEmpty())v+="\n"+type.optString("value");}row.addView(text(v,13,TEXT,field[0].equals("name")),new LinearLayout.LayoutParams(0,-2,Float.parseFloat(field[1])));}weaponBox.addView(row);}}
         LinearLayout equipment=expandable("inventory","СНАРЯЖЕНИЕ");JSONObject coins=sheet.optJSONObject("coins");StringBuilder money=new StringBuilder();if(coins!=null){String[] ck={"gp","sp","cp","ep","pp"},cl={"ЗМ","СМ","ММ","ЭМ","ПМ"};for(int i=0;i<ck.length;i++){JSONObject c=coins.optJSONObject(ck[i]);if(c!=null&&c.optDouble("value",0)!=0){if(money.length()>0)money.append(" · ");money.append(c.optString("value")).append(" ").append(cl[i]);}}}if(money.length()>0)equipment.addView(text(money.toString(),13,GOLD,true));String gear=notes==null?"":notes.optString("equipment");equipment.addView(text(gear.isEmpty()?"Снаряжение не указано.":gear,13,TEXT,false));LinearLayout prof=expandable("proficiencies","ВЛАДЕНИЯ И ЯЗЫКИ");String proficiency=notes==null?"":notes.optString("prof");prof.addView(text(proficiency.isEmpty()?"Владения не указаны.":proficiency,13,TEXT,false));if(notes!=null){StringBuilder details=new StringBuilder();String[] keys={"personality","ideals","flaws","bonds","quests","background","appearance","notes-1","notes-2","notes-3"},labels={"Характер","Идеалы","Слабости","Привязанности","Цели","Предыстория","Внешность","Заметка","Заметка","Заметка"};for(int i=0;i<keys.length;i++){String v=notes.optString(keys[i]);if(v.isEmpty())continue;if(details.length()>0)details.append("\n\n");details.append(labels[i]).append(":\n").append(v);}if(details.length()>0){String value=details.toString();body.addView(button("О персонаже  ›",()->showLongInfo("О персонаже",value),false));space(body,8);}}}
-    private void showLongInfo(String title,String message){LinearLayout content=column();ScrollView scroll=new ScrollView(this);TextView value=text(message,14,TEXT,false);value.setLineSpacing(dp(3),1f);scroll.addView(value);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));space(content,12);Dialog dialog=panelDialog(title,content);content.addView(button("Закрыть",dialog::dismiss,true));showDialog(dialog);}
-    private void featurePopup(View anchor,JSONObject item,JSONArray items,int index){LinearLayout panel=column();panel.setPadding(dp(14),dp(12),dp(14),dp(12));panel.setBackground(shape(PANEL,8));panel.addView(text(item.optString("title","Особенность"),15,GOLD,true));space(panel,6);ScrollView scroll=new ScrollView(this){@Override protected void onMeasure(int widthSpec,int heightSpec){int limit=dp(220);int mode=View.MeasureSpec.getMode(heightSpec);if(mode!=View.MeasureSpec.UNSPECIFIED)limit=Math.min(limit,View.MeasureSpec.getSize(heightSpec));super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};TextView description=text("",13,TEXT,false);String d=item.optString("description");String calculation=current==null?"":featureAmount(item,sheetBonuses());description.setText(markdown((calculation.isEmpty()?"":"**"+calculation+"**\n\n")+(d.isEmpty()?"В файле нет описания этой особенности.":d)));description.setLineSpacing(dp(2),1f);scroll.addView(description);panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));PopupWindow popup=new PopupWindow(panel,Math.min(dp(300),getResources().getDisplayMetrics().widthPixels-dp(48)),WindowManager.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(shape(PANEL,8));popup.setOutsideTouchable(true);popup.setElevation(dp(8));if(items!=null)manualEffect(panel,popup,item);if(items!=null&&!"lss".equals(item.optString("source"))){space(panel,8);panel.addView(button("Удалить",()->{popup.dismiss();LinearLayout confirm=column();confirm.addView(text("Удалить особенность «"+item.optString("title")+"»?",14,TEXT,false));space(confirm,12);Dialog dialog=panelDialog("Удалить особенность",confirm);confirm.addView(button("Удалить",()->{items.remove(index);clearManualBonus(item);save();dialog.dismiss();sheet();},true));space(confirm,8);confirm.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);},false));}popup.showAsDropDown(anchor,0,dp(4));}
+    private void showLongInfo(String title,String message){LinearLayout content=column();ScrollView scroll=new ScrollView(this);TextView value=text(message,14,TEXT,false);if(paper())value.setTypeface(bookFonts().body);value.setLineSpacing(dp(3),1f);scroll.addView(value);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));space(content,12);Dialog dialog=panelDialog(title,content);content.addView(button("Закрыть",dialog::dismiss,true));showDialog(dialog);}
+    private void featurePopup(View anchor,JSONObject item,JSONArray items,int index){LinearLayout panel=column();panel.setPadding(dp(14),dp(12),dp(14),dp(12));panel.setBackground(shape(PANEL,8));panel.addView(text(item.optString("title","Особенность"),15,GOLD,true));space(panel,6);ScrollView scroll=new ScrollView(this){@Override protected void onMeasure(int widthSpec,int heightSpec){int limit=dp(220);int mode=View.MeasureSpec.getMode(heightSpec);if(mode!=View.MeasureSpec.UNSPECIFIED)limit=Math.min(limit,View.MeasureSpec.getSize(heightSpec));super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};TextView description=text("",13,TEXT,false);String d=item.optString("description");String calculation=current==null?"":featureAmount(item,sheetBonuses());description.setText(markdown((calculation.isEmpty()?"":"**"+calculation+"**\n\n")+(d.isEmpty()?"В файле нет описания этой особенности.":d)));linkTerms(description);description.setLineSpacing(dp(2),1f);scroll.addView(description);panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));PopupWindow popup=new PopupWindow(panel,Math.min(dp(300),getResources().getDisplayMetrics().widthPixels-dp(48)),WindowManager.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(shape(PANEL,8));popup.setOutsideTouchable(true);popup.setElevation(dp(8));if(items!=null)manualEffect(panel,popup,item);if(items!=null&&!"lss".equals(item.optString("source"))){space(panel,8);panel.addView(button("Удалить",()->{popup.dismiss();LinearLayout confirm=column();confirm.addView(text("Удалить особенность «"+item.optString("title")+"»?",14,TEXT,false));space(confirm,12);Dialog dialog=panelDialog("Удалить особенность",confirm);confirm.addView(button("Удалить",()->{items.remove(index);clearManualBonus(item);save();dialog.dismiss();sheet();},true));space(confirm,8);confirm.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);},false));}popup.showAsDropDown(anchor,0,dp(4));}
     private boolean grantedClassSpell(String name){if(current==null||current.optInt("level",1)<1)return false;String cls=current.optString("class");if(("Следопыт".equalsIgnoreCase(cls)&&"Метка охотника".equalsIgnoreCase(name))||("Друид".equalsIgnoreCase(cls)&&"Разговор с животными".equalsIgnoreCase(name)))return true;if(!"Колдун".equalsIgnoreCase(cls))return false;JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return false;String invocation=sheet.optString("pactInvocation");if((WarlockInvocationRules.CHAIN.equals(invocation)&&"Обретение фамильяра".equalsIgnoreCase(name))||(WarlockInvocationRules.ARMOR.equals(invocation)&&"Доспехи мага".equalsIgnoreCase(name)))return true;if(WarlockInvocationRules.TOME.equals(invocation))for(String spell:jsonStrings(sheet.optJSONArray("pactTomeSpells")))if(name.equalsIgnoreCase(spell))return true;return false;}
     private boolean grantedSpell(String name){return current!=null&&(effects().spells.containsKey(name)||effects().subclassSpells.contains(name)||grantedClassSpell(name));}
     private int characterSpellIndex(String name){if(current==null)return -1;JSONArray spells=current.optJSONArray("spells");if(spells!=null)for(int i=0;i<spells.length();i++){JSONObject item=spells.optJSONObject(i);if(item!=null&&!item.optBoolean("unresolved")&&(name.equalsIgnoreCase(item.optString("catalogName"))||name.equalsIgnoreCase(item.optString("title"))))return i;}return -1;}
@@ -515,13 +700,13 @@ public class MainActivity extends Activity {
     private void toggleWizardPreparation(String name){JSONObject item=managedBookSpell(name);if(item==null||grantedSpell(name))return;try{boolean prepared="prepared".equals(item.optString("list"));int limit=WizardSpellbookRules.preparedLimit(Math.max(1,Math.min(20,current.optInt("level",1))));if(!prepared&&wizardPreparedCount()>=limit){showInfo("Подготовленных заклинаний достаточно","Сначала уберите из подготовленных другое заклинание из книги. Предел: "+limit+".");return;}item.put("list",prepared?"book":"prepared");save();}catch(JSONException ignored){}}
     private boolean hasCharacterSpell(String name){return current!=null&&(characterSpellIndex(name)>=0||grantedSpell(name));}
     private void toggleCharacterSpell(JSONObject spell){if(current==null)return;String name=spell.optString("name");try{JSONArray spells=current.optJSONArray("spells");if(spells==null){spells=new JSONArray();current.put("spells",spells);}int index=characterSpellIndex(name);if(index>=0)spells.remove(index);else{JSONObject item=new JSONObject();item.put("title",name);item.put("catalogName",name);if(isManagedWizard())item.put("list",spell.optInt("level",0)>0?"book":"cantrip");spells.put(item);}save();}catch(JSONException ignored){}}
-    private void resolveImportedSpell(JSONObject item){loadSpells();LinearLayout content=column();content.addView(text("В исходном файле записана ссылка: "+item.optString("title")+". Найдите соответствующее заклинание.",13,MUTED,false));space(content,8);EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint("Название заклинания");search.setPadding(dp(10),dp(6),dp(10),dp(6));search.setBackground(shape(HEADER,6));content.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));space(content,8);ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(240)));Dialog dialog=panelDialog("Связать заклинание",content);Runnable render=()->{options.removeAllViews();String query=search.getText().toString().trim();if(query.isEmpty()){options.addView(text("Начните вводить название.",13,MUTED,false));return;}int found=0;for(int i=0;i<spellData.length()&&found<30;i++){JSONObject spell=spellData.optJSONObject(i);if(spell==null||!containsQuery(spell.optString("name"),query))continue;found++;TextView choice=button(spell.optString("name"),()->{String name=spell.optString("name");if(characterSpellIndex(name)>=0){showInfo("Уже добавлено","Это заклинание уже есть у персонажа.");return;}try{item.put("title",name);item.put("catalogName",name);item.remove("unresolved");save();dialog.dismiss();if(selectedTab==1)spellCatalog();else sheet();}catch(JSONException ignored){}},false);options.addView(choice);space(options,5);}if(found==0)options.addView(text("Ничего не найдено.",13,MUTED,false));};search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}public void afterTextChanged(android.text.Editable e){}});render.run();space(content,8);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
+    private void resolveImportedSpell(JSONObject item){loadSpells();LinearLayout content=column();content.addView(text("В исходном файле записана ссылка: "+item.optString("title")+". Найдите соответствующее заклинание.",13,MUTED,false));space(content,8);EditText search=inputField();search.setSingleLine(true);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint("Название заклинания");search.setPadding(dp(10),dp(6),dp(10),dp(6));search.setBackground(shape(HEADER,6));content.addView(search,new LinearLayout.LayoutParams(-1,dp(44)));space(content,8);ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(240)));Dialog dialog=panelDialog("Связать заклинание",content);Runnable render=()->{options.removeAllViews();String query=search.getText().toString().trim();if(query.isEmpty()){options.addView(text("Начните вводить название.",13,MUTED,false));return;}int found=0;for(int i=0;i<spellData.length()&&found<30;i++){JSONObject spell=spellData.optJSONObject(i);if(spell==null||!containsQuery(spell.optString("name"),query))continue;found++;TextView choice=button(spell.optString("name"),()->{String name=spell.optString("name");if(characterSpellIndex(name)>=0){showInfo("Уже добавлено","Это заклинание уже есть у персонажа.");return;}try{item.put("title",name);item.put("catalogName",name);item.remove("unresolved");save();dialog.dismiss();if(selectedTab==1)spellCatalog();else sheet();}catch(JSONException ignored){}},false);options.addView(choice);space(options,5);}if(found==0)options.addView(text("Ничего не найдено.",13,MUTED,false));};search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}public void afterTextChanged(android.text.Editable e){}});render.run();space(content,8);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
 
     private TextView editIcon(String description,Runnable action){TextView icon=text("✎",20,GOLD,true);icon.setGravity(Gravity.CENTER);icon.setScaleX(-1f);icon.setContentDescription(description);icon.setOnClickListener(v->action.run());return icon;}
     private void flipInlinePencil(TextView view){String value=view.getText().toString();int start=value.indexOf('✎');if(start<0)return;android.text.SpannableString span=new android.text.SpannableString(value);span.setSpan(new android.text.style.ReplacementSpan(){@Override public int getSize(android.graphics.Paint paint,CharSequence text,int s,int e,android.graphics.Paint.FontMetricsInt fm){return (int)Math.ceil(paint.measureText("✎"));}@Override public void draw(android.graphics.Canvas canvas,CharSequence text,int s,int e,float x,int top,int y,int bottom,android.graphics.Paint paint){float width=paint.measureText("✎");canvas.save();canvas.scale(-1f,1f,x+width/2f,0);canvas.drawText("✎",x,y,paint);canvas.restore();}},start,start+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);view.setText(span);}
     private void editableHeading(LinearLayout parent,String title,Runnable action){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(text(title,11,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));row.addView(editIcon("Изменить: "+title,action),new LinearLayout.LayoutParams(dp(42),dp(42)));parent.addView(row);}
     private View rollCell(String label,String value,Runnable action){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackground(shape(PANEL,6));TextView caption=text(label,9,MUTED,true);caption.setGravity(Gravity.CENTER);caption.setSingleLine(true);caption.setHorizontallyScrolling(false);caption.setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP);row.addView(caption,new LinearLayout.LayoutParams(0,-1,1));TextView number=text(value,13,TEXT,true);number.setGravity(Gravity.CENTER);number.setBackground(shape(HEADER,5));number.setContentDescription("Бросить "+label+" "+value);number.setOnClickListener(v->action.run());row.addView(number,new LinearLayout.LayoutParams(dp(getResources().getConfiguration().screenWidthDp<355?32:40),-1));return row;}
-    private EditText editorInput(String value,boolean multiline){EditText input=new EditText(this);input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setTextSize(15);input.setPadding(dp(10),dp(8),dp(10),dp(8));input.setBackground(shape(HEADER,6));input.setSingleLine(!multiline);if(multiline){input.setGravity(Gravity.TOP);input.setMinLines(4);}input.setText(value);return input;}
+    private EditText editorInput(String value,boolean multiline){EditText input=inputField();input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setTextSize(15);input.setPadding(dp(10),dp(8),dp(10),dp(8));input.setBackground(shape(HEADER,6));input.setSingleLine(!multiline);if(multiline){input.setGravity(Gravity.TOP);input.setMinLines(4);}input.setText(value);return input;}
     private void editTextEntry(JSONObject section,String key,String label,boolean multiline){LinearLayout content=column();EditText input=editorInput(section.optString(key),multiline);content.addView(input,new LinearLayout.LayoutParams(-1,dp(multiline?180:48)));space(content,10);Dialog dialog=panelDialog(label,content);content.addView(button("Сохранить",()->{String value=input.getText().toString().trim();if(section==current&&key.equals("name")&&value.isEmpty()){showInfo("Укажите имя","Имя персонажа не может быть пустым.");return;}try{section.put(key,value);if(section==current&&key.equals("class"))filterCharacterId="";save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void editAbility(String name,String key,String[] keys,String[] labels,String[] bases){JSONObject abilities=characterSection("abilities"),skills=characterSection("skills"),saves=characterSection("saves");LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout fields=column();scroll.addView(fields);int skillCount=0;for(String base:bases)if(key.equals(base))skillCount++;content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(Math.min(310,185+skillCount*52))));fields.addView(text("БАЗОВОЕ ЗНАЧЕНИЕ",11,GOLD,true));space(fields,5);EditText score=editorInput(abilities.optString(key),false);score.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);fields.addView(numberStepper(score,1,30),new LinearLayout.LayoutParams(-1,dp(48)));scorePreview(fields,score,key);checkLine(fields,key);space(fields,8);boolean[] saveProf={proficiencyMultiplier(saves.optJSONObject(key))>0};ProficiencyMark saveMark=new ProficiencyMark(saveProf[0]?1:0);LinearLayout saveRow=proficiencyRow(effects().saves.contains(key)?"Спасбросок · от особенности":"Владение спасброском",saveMark);Runnable updateSave=()->{saveMark.setLevel(effects().saves.contains(key)||saveProf[0]?1:0);saveRow.setContentDescription("Спасбросок: "+(saveProf[0]?"владение":"нет владения"));};updateSave.run();saveRow.setEnabled(!effects().saves.contains(key));saveRow.setOnClickListener(v->{saveProf[0]=!saveProf[0];updateSave.run();});fields.addView(saveRow,new LinearLayout.LayoutParams(-1,dp(48)));saveLine(fields);if(!saveProf[0])trainingLine(fields,effects().saveSources.get(key),"Владение");space(fields,8);fields.addView(text(skillCount==0?"Нет связанных навыков":"НАВЫКИ · нажмите, чтобы сменить владение",11,GOLD,true));int[] draft=new int[keys.length];for(int i=0;i<keys.length;i++){draft[i]=proficiencyMultiplier(skills.optJSONObject(keys[i]));if(!key.equals(bases[i]))continue;final int n=i;space(fields,4);ProficiencyMark mark=new ProficiencyMark(draft[n]);int floor=effects().skills.getOrDefault(keys[n],0);int initial=draft[n];LinearLayout choice=proficiencyRow(labels[n]+(floor>0?" · от особенности":""),mark);choice.setEnabled(floor<2);Runnable update=()->{mark.setLevel(Math.max(floor,draft[n]));choice.setContentDescription(labels[n]+": "+(Math.max(floor,draft[n])==0?"нет владения":Math.max(floor,draft[n])==1?"владение":"мастерство"));};update.run();choice.setOnClickListener(v->{draft[n]=floor==1?(draft[n]==2?Math.min(initial,1):2):(draft[n]+1)%3;update.run();});fields.addView(choice,new LinearLayout.LayoutParams(-1,dp(48)));if(floor>initial)skillGrantLines(fields,keys[n],floor,0);int extra=orderSkillBonus(current.optJSONObject("sheet"),keys[n]);if(extra!=0)bonusLine(fields,bonusFeature("Жрец".equals(current.optString("class"))?"Божественный орден":"Первозданный орден",""),signed(extra));}space(content,8);Dialog dialog=panelDialog(name,content);content.addView(button("Сохранить",()->{try{String raw=score.getText().toString().trim();int value=Integer.parseInt(raw);if(value<1||value>30)throw new NumberFormatException();abilities.put(key,value);JSONObject save=saves.optJSONObject(key);if(save==null){save=new JSONObject();saves.put(key,save);}save.put("isProf",saveProf[0]);for(int i=0;i<keys.length;i++){if(!key.equals(bases[i]))continue;JSONObject skill=skills.optJSONObject(keys[i]);if(skill==null){skill=new JSONObject();skill.put("name",keys[i]);skill.put("baseStat",key);skills.put(keys[i],skill);}skill.put("isProf",draft[i]);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(NumberFormatException e){showInfo("Проверьте значение","Введите характеристику от 1 до 30.");}catch(JSONException ignored){}},true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void editFeature(JSONObject item,JSONArray items,int index){LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(290)));EditText name=field(form,"Название","Название особенности");name.setText(item==null?"":item.optString("title"));form.addView(text("Описание",13,TEXT,true));space(form,4);EditText description=editorInput(item==null?"":item.optString("description"),true);form.addView(description,new LinearLayout.LayoutParams(-1,dp(110)));space(form,8);String[] groups={"Класс","Подкласс","Раса","Предыстория","Черты","Свои особенности","Не определено"};String[] chosen={item==null?"Свои особенности":featureGroup(item)};TextView group=button("",()->{},false);Runnable update=()->group.setText("Источник: "+chosen[0]+"  ▾");update.run();group.setOnClickListener(v->{LinearLayout choices=column();Dialog chooser=panelDialog("Источник",choices);for(String g:groups){choices.addView(button(g,()->{chosen[0]=g;update.run();chooser.dismiss();},false));space(choices,4);}showDialog(chooser);});form.addView(group);space(content,8);Dialog dialog=panelDialog(item==null?"Новая особенность":"Изменить особенность",content);content.addView(button("Сохранить",()->{String n=name.getText().toString().trim(),d=description.getText().toString().trim();if(n.isEmpty()){showInfo("Укажите название","Введите название особенности.");return;}try{JSONObject target=item==null?new JSONObject():item;target.put("title",n);target.put("description",d);target.put("category",chosen[0]);if(item==null)items.put(target);save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));if(item!=null){space(content,5);content.addView(button("Удалить",()->{LinearLayout ask=column();ask.addView(text("Удалить особенность «"+item.optString("title")+"»?",14,TEXT,false));space(ask,8);Dialog confirm=panelDialog("Удалить?",ask);ask.addView(button("Удалить",()->{items.remove(index);clearManualBonus(item);save();confirm.dismiss();dialog.dismiss();redrawSheetKeepingScroll();},true));space(ask,5);ask.addView(button("Отмена",confirm::dismiss,false));showDialog(confirm);},false));}space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
@@ -536,19 +721,20 @@ public class MainActivity extends Activity {
         };update.run();select.setOnClickListener(v->{LinearLayout list=column();Dialog chooser=panelDialog("Характеристика магии",list);for(String k:new String[]{"str","dex","con","int","wis","cha"}){list.addView(button(spellAbilityName(k),()->{chosen[0]=k;update.run();chooser.dismiss();},false));space(list,4);}list.addView(button("Не выбрана",()->{chosen[0]="";update.run();chooser.dismiss();},false));showDialog(chooser);});content.addView(select);content.addView(sources);space(content,8);content.addView(text("СЛ и бонус атаки рассчитываются по характеристике и бонусу мастерства. Значения из файла сохранены отдельно.",12,MUTED,false));space(content,8);EditText dc=field(content,"СЛ из листа (необязательно)","Оставить пустым");dc.setText(wrappedValue(casting,"save"));EditText attack=field(content,"Бонус атаки из листа (необязательно)","Оставить пустым");attack.setText(wrappedValue(casting,"mod"));Dialog dialog=panelDialog("Параметры магии",content);content.addView(button("Сохранить",()->{try{String value=spellAbilityName(chosen[0]);putWrapped(casting,"base",value);JSONObject b=casting.optJSONObject("base");if(b!=null)b.put("code",chosen[0]);putWrapped(casting,"save",dc.getText().toString().trim());putWrapped(casting,"mod",attack.getText().toString().trim());save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void editResource(JSONObject resource){LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));EditText name=field(form,"Название","Название ресурса");name.setText(resource.optString("name"));EditText currentValue=field(form,"Текущее значение","0");currentValue.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);currentValue.setText(resource.optString("current","0"));EditText maximum=field(form,"Максимум (необязательно)","Формула останется, если оставить пустым");maximum.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);final boolean autoMax=resource.optBoolean("autoMaxProficiency");final int automaticMax=autoMax?current.optJSONObject("sheet").optInt("proficiency",CharacterRules.proficiency(Math.max(1,Math.min(20,current.optInt("level",1))))):0;maximum.setText(autoMax?String.valueOf(automaticMax):resource.has("max")&&!resource.isNull("max")?resource.optString("max"):"");EditText notes=field(form,"Описание","Описание ресурса");notes.setText(resource.optString("notes"));space(content,7);Dialog dialog=panelDialog("Ресурс",content);content.addView(button("Сохранить",()->{try{String n=name.getText().toString().trim(),value=currentValue.getText().toString().trim(),limit=maximum.getText().toString().trim();if(n.isEmpty())throw new IllegalArgumentException();int count=Integer.parseInt(value);int cap=limit.isEmpty()?-1:Integer.parseInt(limit);if(count<0||cap< -1||(cap>=0&&count>cap))throw new IllegalArgumentException();resource.put("name",n);resource.put("current",count);resource.put("notes",notes.getText().toString().trim());if(cap>=0){resource.put("max",cap);resource.remove("maxExpr");resource.remove("resolvedMax");if(autoMax&&cap!=automaticMax)resource.remove("autoMaxProficiency");}else{resource.remove("max");resource.remove("autoMaxProficiency");}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(Exception e){showInfo("Проверьте значения","Укажите название и неотрицательные значения; текущий ресурс не должен превышать максимум.");}},true));space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
 
-    private static final class DamageInfo{String formula="",type="",explanation="",stat="",monkDie;boolean suppressed;int rage,styleBonus;}
-    private JSONObject findWeapon(String name){if(equipmentData==null)equipmentData=readAsset("equipment.json");for(int i=0;i<equipmentData.length();i++){JSONObject w=equipmentData.optJSONObject(i);if(w!=null&&w.has("damage")&&w.optString("name").replace('ё','е').equalsIgnoreCase(name.replace('ё','е')))return w;}return null;}
+    private static final class DamageInfo{String formula="",type="",explanation="",stat="",monkDie;boolean suppressed;int rage,styleBonus,itemBonus;}
+    private JSONObject findWeapon(String name){if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);for(int i=0;i<equipmentData.length();i++){JSONObject w=equipmentData.optJSONObject(i);if(w!=null&&w.has("damage")&&w.optString("name").replace('ё','е').equalsIgnoreCase(name.replace('ё','е')))return w;}return null;}
     private boolean automaticWeapon(JSONObject weapon){String mode=weapon.optString("damageMode");return mode.equals("auto")||(mode.isEmpty()&&wrappedValue(weapon,"dmg").trim().isEmpty());}
     private boolean monkWeapon(JSONObject catalog){if(catalog==null||!current.optString("class").equalsIgnoreCase("Монах"))return false;String category=catalog.optString("category").toLowerCase(java.util.Locale.ROOT),props=catalog.optString("properties").toLowerCase(java.util.Locale.ROOT);return category.contains("рукопаш")&&(category.startsWith("простое")||(category.startsWith("воинское")&&props.contains("лёгк")));}
     private boolean pactWeapon(JSONObject weapon,JSONObject catalog){if(current==null||weapon==null||catalog==null||!weapon.optBoolean("damagePactBlade"))return false;JSONObject sheet=current.optJSONObject("sheet");return "Колдун".equalsIgnoreCase(current.optString("class"))&&sheet!=null&&WarlockInvocationRules.BLADE.equals(sheet.optString("pactInvocation"))&&catalog.optString("category").toLowerCase(java.util.Locale.ROOT).contains("рукопаш");}
     private String weaponAbility(JSONObject weapon,JSONObject catalog){String chosen=weapon.optString("damageAbility","auto");boolean pact=pactWeapon(weapon,catalog);if(chosen.equals("str")||chosen.equals("dex")||(pact&&chosen.equals("cha")))return chosen;String props=catalog.optString("properties").toLowerCase(java.util.Locale.ROOT),category=catalog.optString("category").toLowerCase(java.util.Locale.ROOT);JSONObject abilities=effectiveAbilities();boolean finesse=(props.contains("фехтовальн")||((weapon.optBoolean("damageMonkArts")||combat().martialArts())&&monkWeapon(catalog)&&(combat().manual()||combat().bare()&&!combat().shield)))&&abilities.has("str")&&abilities.has("dex");String normal=finesse?(abilities.optInt("dex")>abilities.optInt("str")?"dex":"str"):category.contains("дальнобой")?"dex":"str";if(pact&&abilities.has(normal)&&abilities.has("cha"))return WarlockInvocationRules.bestBondedAbility(normal,abilities.optInt(normal),abilities.optInt("cha"));return normal;}
-    private DamageInfo damageInfo(JSONObject weapon){DamageInfo result=new DamageInfo();String name=wrappedValue(weapon,"name"),custom=wrappedValue(weapon,"dmg"),customType=wrappedValue(weapon,"dmgType");JSONObject catalog=findWeapon(name);if(!automaticWeapon(weapon)){result.formula=custom;result.type=customType;result.explanation="Урон из листа персонажа; особые эффекты указываются вручную.";return result;}if(catalog==null){result.explanation="Оружие не найдено: выберите его из справочника или задайте урон вручную.";return result;}String raw=catalog.optString("damage"),properties=catalog.optString("properties");java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?iu)^\\s*(\\d+\\s*[кkдd]\\s*\\d+)\\s+(.+)$").matcher(raw);if(!m.find()){result.explanation="Урон оружия не удалось прочитать в справочнике.";return result;}String die=m.group(1).replaceAll("\\s+",""),type=m.group(2).trim(),stat=weaponAbility(weapon,catalog);if(pactWeapon(weapon,catalog)){String pactType=weapon.optString("pactDamageType");if(pactType.equals("Излучение")||pactType.equals("Некротическая энергия")||pactType.equals("Психическая энергия"))type=pactType;}if(weapon.optBoolean("damageTwoHand")){java.util.regex.Matcher versatile=java.util.regex.Pattern.compile("(?iu)универсальное\\s*\\(\\s*(\\d+\\s*[кkдd]\\s*\\d+)\\s*\\)").matcher(properties);if(versatile.find())die=versatile.group(1).replaceAll("\\s+","");}boolean monkDie=weapon.optBoolean("damageMonkArts")&&monkWeapon(catalog)&&(combat().manual()||combat().bare()&&!combat().shield);if(monkDie){int level=current.optInt("level",1);die="1к"+(level>=17?12:level>=11?10:level>=5?8:6);}JSONObject abilities=effectiveAbilities();if(!abilities.has(stat)){result.type=type;result.explanation="Сначала укажите характеристику "+(stat.equals("dex")?"Ловкость":stat.equals("cha")?"Харизма":"Сила")+".";return result;}int mod=abilityModifier(abilities.optInt(stat));boolean suppressed=weapon.optBoolean("damageOffHand")&&!weapon.optBoolean("damageOffHandStyle")&&!combat().twoWeapons&&mod>0;int rage=rageActive()&&stat.equals("str")?combat().rageDamage():0;result.stat=stat;
-        result.rage=rage;result.suppressed=suppressed;if(monkDie)result.monkDie=die;if(weapon.optBoolean("damageOffHand")&&!weapon.optBoolean("damageOffHandStyle")&&combat().twoWeapons&&mod>0)result.styleBonus=mod;int applied=(suppressed?0:mod)+rage;result.formula=die+(applied==0?"":signed(applied));result.type=type;result.explanation=(monkDie?"Боевые искусства монаха (без доспеха и щита): ":"Справочник: ")+die+" · "+(stat.equals("dex")?"Ловкость":stat.equals("cha")?"Харизма":"Сила")+" "+signed(mod)+(suppressed?" · положительный модификатор доп. атаки не добавляется":"")+".";return result;}
-    private String attackValue(JSONObject weapon){String manual=wrappedValue(weapon,"mod");if(!automaticWeapon(weapon))return manual.isEmpty()?"—":manual;JSONObject catalog=findWeapon(wrappedValue(weapon,"name"));if(catalog==null)return "—";String stat=weaponAbility(weapon,catalog);JSONObject abilities=effectiveAbilities(),sheet=current.optJSONObject("sheet");if(!abilities.has(stat))return "—";int bonus=abilityModifier(abilities.optInt(stat));if(weapon.optBoolean("isProf")||guideWeaponTraining(catalog)||pactWeapon(weapon,catalog))bonus+=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);if(archeryBonus(catalog))bonus+=2;return signed(bonus);}
+    private DamageInfo damageInfo(JSONObject weapon){DamageInfo result=new DamageInfo();String name=wrappedValue(weapon,"name"),custom=wrappedValue(weapon,"dmg"),customType=wrappedValue(weapon,"dmgType");JSONObject catalog=findWeapon(weapon.optString("catalogName",name));if(!automaticWeapon(weapon)){result.formula=custom;result.type=customType;result.explanation="Урон из листа персонажа; особые эффекты указываются вручную.";return result;}if(catalog==null){result.explanation="Оружие не найдено: выберите его из справочника или задайте урон вручную.";return result;}String raw=catalog.optString("damage"),properties=catalog.optString("properties");java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?iu)^\\s*(\\d+(?:\\s*[кkдd]\\s*\\d+)?)\\s+(.+)$").matcher(raw);if(!m.find()){result.explanation="Урон оружия не удалось прочитать в справочнике.";return result;}String die=m.group(1).replaceAll("\\s+",""),type=m.group(2).trim(),stat=weaponAbility(weapon,catalog);if(pactWeapon(weapon,catalog)){String pactType=weapon.optString("pactDamageType");if(pactType.equals("Излучение")||pactType.equals("Некротическая энергия")||pactType.equals("Психическая энергия"))type=pactType;}if(weapon.optBoolean("damageTwoHand")){java.util.regex.Matcher versatile=java.util.regex.Pattern.compile("(?iu)универсальное\\s*\\(\\s*(\\d+\\s*[кkдd]\\s*\\d+)\\s*\\)").matcher(properties);if(versatile.find())die=versatile.group(1).replaceAll("\\s+","");}boolean monkDie=weapon.optBoolean("damageMonkArts")&&monkWeapon(catalog)&&(combat().manual()||combat().bare()&&!combat().shield);if(monkDie){int level=current.optInt("level",1);die="1к"+(level>=17?12:level>=11?10:level>=5?8:6);}JSONObject abilities=effectiveAbilities();if(!abilities.has(stat)){result.type=type;result.explanation="Сначала укажите характеристику "+(stat.equals("dex")?"Ловкость":stat.equals("cha")?"Харизма":"Сила")+".";return result;}int mod=abilityModifier(abilities.optInt(stat));boolean suppressed=weapon.optBoolean("damageOffHand")&&!weapon.optBoolean("damageOffHandStyle")&&!combat().twoWeapons&&mod>0;int rage=rageActive()&&stat.equals("str")?combat().rageDamage():0;result.stat=stat;
+        result.rage=rage;result.suppressed=suppressed;if(monkDie)result.monkDie=die;if(weapon.optBoolean("damageOffHand")&&!weapon.optBoolean("damageOffHandStyle")&&combat().twoWeapons&&mod>0)result.styleBonus=mod;result.itemBonus=weapon.optInt("itemBonus");int applied=(suppressed?0:mod)+rage+result.itemBonus;result.formula=die.equals("1")?Integer.toString(Math.max(0,1+applied)):die+(applied==0?"":signed(applied));result.type=type;result.explanation=(monkDie?"Боевые искусства монаха (без доспеха и щита): ":"Справочник: ")+die+" · "+(stat.equals("dex")?"Ловкость":stat.equals("cha")?"Харизма":"Сила")+" "+signed(mod)+(suppressed?" · положительный модификатор доп. атаки не добавляется":"")+".";return result;}
+    private String attackValue(JSONObject weapon){String manual=wrappedValue(weapon,"mod");if(!automaticWeapon(weapon))return manual.isEmpty()?"—":manual;JSONObject catalog=findWeapon(weapon.optString("catalogName",wrappedValue(weapon,"name")));if(catalog==null)return "—";String stat=weaponAbility(weapon,catalog);JSONObject abilities=effectiveAbilities(),sheet=current.optJSONObject("sheet");if(!abilities.has(stat))return "—";int bonus=abilityModifier(abilities.optInt(stat));if(weapon.optBoolean("isProf")||guideWeaponTraining(catalog)||pactWeapon(weapon,catalog))bonus+=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);if(archeryBonus(catalog))bonus+=2;return signed(bonus+weapon.optInt("itemBonus"));}
     private void showWeaponDamage(String weapon,DamageInfo info){WeaponDamage parsed=WeaponDamage.parse(info.formula);if(parsed==null){showInfo("Урон: "+weapon,info.explanation+"\n\nУкажите формулу вида 1к6+2 или число.");return;}LinearLayout content=column();content.addView(text(info.formula+(info.type.isEmpty()?"":" · "+info.type),17,TEXT,true));space(content,5);content.addView(text(info.explanation,12,MUTED,false));LinearLayout sources=column();damageLines(sources,info);content.addView(bonusScroll(sources,238));space(content,12);Dialog dialog=panelDialog("Урон: "+weapon,content);for(boolean critical:new boolean[]{false,true}){content.addView(button(critical?"Критический урон":"Бросить урон",()->{WeaponDamage.Roll rolled=parsed.roll(new java.security.SecureRandom(),critical);String detail=(critical?"Критическое попадание\n":"")+(rolled.dice.isEmpty()?"":"Кости: "+rolled.dice+"\n")+"Модификатор: "+signed(parsed.modifier)+"\nИтого: "+rolled.total+(info.type.isEmpty()?"":" · "+info.type);dialog.dismiss();rollResult("Урон: "+weapon,detail,panel->damageLines(panel,info));},!critical));space(content,6);}content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
-    private void showWeaponSelector(java.util.function.Consumer<JSONObject> selected){if(equipmentData==null)equipmentData=readAsset("equipment.json");LinearLayout content=column();EditText search=editorInput("",false);search.setHint("Поиск оружия");content.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));space(content,6);ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));Dialog dialog=panelDialog("Выбрать оружие",content);Runnable render=()->{options.removeAllViews();String q=search.getText().toString().trim();for(int n=0;n<equipmentData.length();n++){JSONObject item=equipmentData.optJSONObject(n);if(item==null||!item.has("damage")||!containsQuery(item.optString("name"),q))continue;TextView option=button(item.optString("name")+"  ·  "+item.optString("damage"),()->{dialog.dismiss();selected.accept(item);},false);option.setTextSize(12);options.addView(option,new LinearLayout.LayoutParams(-1,dp(44)));space(options,4);}};search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}public void afterTextChanged(android.text.Editable e){}});render.run();space(content,6);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
-    private void installWeaponSuggestions(EditText input,java.util.function.Consumer<JSONObject> selected){PopupWindow[] popup={null};Runnable dismiss=()->{if(popup[0]!=null){popup[0].dismiss();popup[0]=null;}};input.addTextChangedListener(new android.text.TextWatcher(){boolean choosing=false;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence text,int start,int before,int count){dismiss.run();if(choosing||!input.hasFocus())return;String query=text.toString().trim();if(query.isEmpty())return;if(equipmentData==null)equipmentData=readAsset("equipment.json");LinearLayout choices=column();choices.setPadding(dp(6),dp(6),dp(6),dp(6));choices.setBackground(shape(PANEL,7));int found=0;for(int i=0;i<equipmentData.length()&&found<6;i++){JSONObject candidate=equipmentData.optJSONObject(i);if(candidate==null||!candidate.has("damage")||!containsQuery(candidate.optString("name"),query))continue;found++;TextView choice=button(candidate.optString("name")+"  ·  "+candidate.optString("damage"),()->{choosing=true;dismiss.run();selected.accept(candidate);choosing=false;},false);choice.setTextSize(12);choices.addView(choice,new LinearLayout.LayoutParams(-1,dp(42)));space(choices,3);}if(found==0)return;popup[0]=new PopupWindow(choices,Math.max(dp(240),input.getWidth()),-2,false);popup[0].setBackgroundDrawable(shape(PANEL,7));popup[0].setOutsideTouchable(true);popup[0].setElevation(dp(8));popup[0].setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);if(input.isAttachedToWindow())popup[0].showAsDropDown(input,0,dp(2));}public void afterTextChanged(android.text.Editable e){}});input.setOnFocusChangeListener((v,focus)->{if(!focus)dismiss.run();});}
-    private void editWeapon(JSONObject item,int index){JSONObject sheet=current.optJSONObject("sheet");JSONArray existing=sheet.optJSONArray("weapons");if(existing==null){existing=new JSONArray();try{sheet.put("weapons",existing);}catch(JSONException ignored){}}final JSONArray weapons=existing;LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));String[] keys={"name","mod","dmg","dmgType"},labels={"Название · введите для поиска","Бонус атаки вручную","Урон вручную","Вид урона вручную"};EditText[] inputs=new EditText[4];inputs[0]=field(form,labels[0],"Например, кинжал");inputs[0].setText(wrappedValue(item,keys[0]));String[] mode={item==null?"auto":item.optString("damageMode",wrappedValue(item,"dmg").isEmpty()?"auto":"manual")},ability={item==null?"auto":item.optString("damageAbility","auto")};boolean[] twoHand={item!=null&&item.optBoolean("damageTwoHand")},offHand={item!=null&&item.optBoolean("damageOffHand")},style={item!=null&&item.optBoolean("damageOffHandStyle")},proficient={item!=null&&item.optBoolean("isProf")},martial={item!=null&&item.optBoolean("damageMonkArts")},pactBlade={item!=null&&item.optBoolean("damagePactBlade")};String[] pactTypes={"Обычный","Излучение","Некротическая энергия","Психическая энергия"};String[] pactType={item==null?"Обычный":item.optString("pactDamageType","Обычный")};final boolean pactAvailable=WarlockInvocationRules.BLADE.equals(sheet.optString("pactInvocation"))&&"Колдун".equalsIgnoreCase(current.optString("class"));if(!pactAvailable){pactBlade[0]=false;if(ability[0].equals("cha"))ability[0]="auto";}TextView modeButton=button("",()->{},false);Runnable modeLabel=()->modeButton.setText(mode[0].equals("auto")?"Урон и атака: по справочнику":"Урон и атака: из листа / вручную");modeLabel.run();modeButton.setOnClickListener(v->{mode[0]=mode[0].equals("auto")?"manual":"auto";modeLabel.run();});form.addView(modeButton);space(form,7);TextView statButton=button("",()->{},false);Runnable statLabel=()->statButton.setText("Характеристика: "+(ability[0].equals("str")?"Сила":ability[0].equals("dex")?"Ловкость":ability[0].equals("cha")?"Харизма":"по правилам оружия"));statLabel.run();statButton.setOnClickListener(v->{ability[0]=ability[0].equals("auto")?"str":ability[0].equals("str")?"dex":ability[0].equals("dex")&&pactBlade[0]?"cha":"auto";statLabel.run();});form.addView(statButton);space(form,7);TextView profButton=button("",()->{},false);Runnable profLabel=()->profButton.setText((proficient[0]?"●":"○")+" Владение оружием");profLabel.run();profButton.setOnClickListener(v->{proficient[0]=!proficient[0];profLabel.run();});form.addView(profButton);space(form,7);TextView pactButton=button("",()->{},false),pactTypeButton=button("",()->{},false);Runnable pactLabel=()->{pactButton.setText(pactBlade[0]?"● Оружие договора":"○ Оружие договора");pactTypeButton.setVisibility(pactBlade[0]?View.VISIBLE:View.GONE);pactTypeButton.setText("Тип урона: "+pactType[0]);};pactButton.setOnClickListener(v->{pactBlade[0]=!pactBlade[0];if(!pactBlade[0]&&ability[0].equals("cha"))ability[0]="auto";statLabel.run();pactLabel.run();});pactTypeButton.setOnClickListener(v->{int choiceIndex=java.util.Arrays.asList(pactTypes).indexOf(pactType[0]);pactType[0]=pactTypes[(choiceIndex+1)%pactTypes.length];pactLabel.run();});if(pactAvailable){pactLabel.run();form.addView(pactButton);space(form,4);form.addView(pactTypeButton);space(form,4);form.addView(text("Для связанного оружия владение учитывается автоматически; в выборе характеристики доступна Харизма. Одновременно связано одно оружие.",11,MUTED,false));space(form,7);}TextView handsButton=button("",()->{},false);Runnable handsLabel=()->handsButton.setText(twoHand[0]?"● Универсальное: двумя руками":"○ Универсальное: одной рукой");handsLabel.run();handsButton.setOnClickListener(v->{twoHand[0]=!twoHand[0];handsLabel.run();});form.addView(handsButton);space(form,7);TextView offButton=button("",()->{},false);Runnable offLabel=()->offButton.setText(offHand[0]?(style[0]?"● Доп. атака · стиль боя":"● Дополнительная атака лёгким оружием"):"○ Обычная атака");offLabel.run();offButton.setOnClickListener(v->{if(!offHand[0]){offHand[0]=true;style[0]=false;}else if(!style[0])style[0]=true;else{offHand[0]=false;style[0]=false;}offLabel.run();});form.addView(offButton);space(form,7);TextView martialButton=button("",()->{},false);Runnable martialLabel=()->martialButton.setText(martial[0]?"● Кость боевых искусств монаха":"○ Кость боевых искусств монаха");martialLabel.run();martialButton.setOnClickListener(v->{martial[0]=!martial[0];martialLabel.run();});if(current.optString("class").equalsIgnoreCase("Монах")){form.addView(martialButton);space(form,4);form.addView(text("Для оружия монаха, без доспеха и щита.",11,MUTED,false));space(form,7);}for(int i=1;i<keys.length;i++){inputs[i]=field(form,labels[i],i==2?"Например, 1к6+2":labels[i]);inputs[i].setText(wrappedValue(item,keys[i]));}form.addView(text("Дополнительные эффекты и особые умения задаются вручную.",11,MUTED,false));java.util.function.Consumer<JSONObject> chooseWeapon=choice->{boolean same=item!=null&&wrappedValue(item,"name").equalsIgnoreCase(choice.optString("name"));inputs[0].setText(choice.optString("name"));inputs[0].setSelection(inputs[0].length());mode[0]="auto";ability[0]="auto";twoHand[0]=false;offHand[0]=false;style[0]=false;martial[0]=same&&item.optBoolean("damageMonkArts");pactBlade[0]=same&&item.optBoolean("damagePactBlade");pactType[0]=same?item.optString("pactDamageType","Обычный"):"Обычный";proficient[0]=same&&item.optBoolean("isProf");modeLabel.run();statLabel.run();handsLabel.run();offLabel.run();profLabel.run();martialLabel.run();pactLabel.run();};installWeaponSuggestions(inputs[0],chooseWeapon);TextView catalogButton=button("🔎  Выбрать из справочника",()->showWeaponSelector(chooseWeapon),false);catalogButton.setTextSize(12);form.addView(catalogButton,4);space(content,7);Dialog dialog=panelDialog(item==null?"Добавить оружие":"Изменить оружие",content);content.addView(button("Сохранить",()->{String name=inputs[0].getText().toString().trim();if(name.isEmpty()){showInfo("Укажите название","Введите название оружия.");return;}if(mode[0].equals("auto")&&findWeapon(name)==null){showInfo("Оружие не найдено","Выберите оружие из подсказок или укажите урон вручную.");return;}if(mode[0].equals("auto")&&twoHand[0]&&!findWeapon(name).optString("properties").toLowerCase(java.util.Locale.ROOT).contains("универсальн")){showInfo("Две руки","Этот вариант доступен для универсального оружия.");return;}if(mode[0].equals("auto")&&offHand[0]&&!findWeapon(name).optString("properties").toLowerCase(java.util.Locale.ROOT).contains("лёгк")){showInfo("Дополнительная атака","Для этой настройки выберите лёгкое оружие. Особые исключения можно задать вручную.");return;}if(pactBlade[0]&&mode[0].equals("auto")&&!findWeapon(name).optString("category").toLowerCase(java.util.Locale.ROOT).contains("рукопаш")){showInfo("Оружие договора","Выберите рукопашное оружие. Для особого магического оружия можно ввести атаку и урон вручную.");return;}if(pactBlade[0])for(int i=0;i<weapons.length();i++){JSONObject other=weapons.optJSONObject(i);if(other!=null&&other!=item&&other.optBoolean("damagePactBlade")){showInfo("Оружие договора","Сначала снимите связь с другим оружием: одновременно можно связать только одно.");return;}}if(mode[0].equals("auto")&&martial[0]&&!monkWeapon(findWeapon(name))){showInfo("Кость боевых искусств","Выберите простое рукопашное или лёгкое воинское рукопашное оружие монаха.");return;}try{JSONObject target=item==null?new JSONObject():item;for(int i=0;i<keys.length;i++)putWrapped(target,keys[i],inputs[i].getText().toString().trim());target.put("damageMode",mode[0]);target.put("damageAbility",ability[0]);target.put("damageTwoHand",twoHand[0]);target.put("damageOffHand",offHand[0]);target.put("damageOffHandStyle",style[0]);target.put("damageMonkArts",martial[0]);target.put("damagePactBlade",pactBlade[0]);target.put("pactDamageType",pactType[0]);target.put("isProf",proficient[0]);if(item==null){target.put("id",UUID.randomUUID().toString());weapons.put(target);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));if(item!=null){space(content,5);content.addView(button("Удалить",()->{LinearLayout ask=column();ask.addView(text("Удалить оружие «"+wrappedValue(item,"name")+"»?",14,TEXT,false));space(ask,8);Dialog confirm=panelDialog("Удалить?",ask);ask.addView(button("Удалить",()->{weapons.remove(index);save();confirm.dismiss();dialog.dismiss();redrawSheetKeepingScroll();},true));space(ask,5);ask.addView(button("Отмена",confirm::dismiss,false));showDialog(confirm);},false));}space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
+    private void showWeaponSelector(java.util.function.Consumer<JSONObject> selected){if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);showWeaponSelector(equipmentData,selected);}
+    private void showWeaponSelector(JSONArray choices,java.util.function.Consumer<JSONObject> selected){LinearLayout content=column();EditText search=editorInput("",false);search.setHint("Поиск оружия");content.addView(search,new LinearLayout.LayoutParams(-1,dp(46)));space(content,6);ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));Dialog dialog=panelDialog("Выбрать оружие",content);Runnable render=()->{options.removeAllViews();String q=search.getText().toString().trim();for(int n=0;n<choices.length();n++){JSONObject item=choices.optJSONObject(n);if(item==null||!item.has("damage")||!containsQuery(item.optString("name"),q))continue;TextView option=button(item.optString("name")+"  ·  "+item.optString("damage"),()->{dialog.dismiss();selected.accept(item);},false);option.setTextSize(12);options.addView(option,new LinearLayout.LayoutParams(-1,dp(44)));space(options,4);}};search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){render.run();}public void afterTextChanged(android.text.Editable e){}});render.run();space(content,6);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
+    private void installWeaponSuggestions(EditText input,java.util.function.Consumer<JSONObject> selected){PopupWindow[] popup={null};Runnable dismiss=()->{if(popup[0]!=null){popup[0].dismiss();popup[0]=null;}};input.addTextChangedListener(new android.text.TextWatcher(){boolean choosing=false;public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence text,int start,int before,int count){dismiss.run();if(choosing||!input.hasFocus())return;String query=text.toString().trim();if(query.isEmpty())return;if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);LinearLayout choices=column();choices.setPadding(dp(6),dp(6),dp(6),dp(6));choices.setBackground(shape(PANEL,7));int found=0;for(int i=0;i<equipmentData.length()&&found<6;i++){JSONObject candidate=equipmentData.optJSONObject(i);if(candidate==null||!candidate.has("damage")||!containsQuery(candidate.optString("name"),query))continue;found++;TextView choice=button(candidate.optString("name")+"  ·  "+candidate.optString("damage"),()->{choosing=true;dismiss.run();selected.accept(candidate);choosing=false;},false);choice.setTextSize(12);choices.addView(choice,new LinearLayout.LayoutParams(-1,dp(42)));space(choices,3);}if(found==0)return;popup[0]=new PopupWindow(choices,Math.max(dp(240),input.getWidth()),-2,false);popup[0].setBackgroundDrawable(shape(PANEL,7));popup[0].setOutsideTouchable(true);popup[0].setElevation(dp(8));popup[0].setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);if(input.isAttachedToWindow())popup[0].showAsDropDown(input,0,dp(2));}public void afterTextChanged(android.text.Editable e){}});input.setOnFocusChangeListener((v,focus)->{if(!focus)dismiss.run();});}
+    private void editWeapon(JSONObject item,int index){JSONObject sheet=current.optJSONObject("sheet");JSONArray existing=sheet.optJSONArray("weapons");if(existing==null){existing=new JSONArray();try{sheet.put("weapons",existing);}catch(JSONException ignored){}}final JSONArray weapons=existing;LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));String[] keys={"name","mod","dmg","dmgType"},labels={"Название · введите для поиска","Бонус атаки вручную","Урон вручную","Вид урона вручную"};EditText[] inputs=new EditText[4];inputs[0]=field(form,labels[0],"Например, кинжал");inputs[0].setText(wrappedValue(item,keys[0]));if(item!=null&&item.has("catalogName"))form.addView(text("Основа · "+item.optString("catalogName")+(item.optInt("itemBonus")>0?"  ·  "+signed(item.optInt("itemBonus"))+" к атаке и урону":""),12,GOLD,true));String[] mode={item==null?"auto":item.optString("damageMode",wrappedValue(item,"dmg").isEmpty()?"auto":"manual")},ability={item==null?"auto":item.optString("damageAbility","auto")};boolean[] twoHand={item!=null&&item.optBoolean("damageTwoHand")},offHand={item!=null&&item.optBoolean("damageOffHand")},style={item!=null&&item.optBoolean("damageOffHandStyle")},proficient={item!=null&&item.optBoolean("isProf")},martial={item!=null&&item.optBoolean("damageMonkArts")},pactBlade={item!=null&&item.optBoolean("damagePactBlade")};String[] pactTypes={"Обычный","Излучение","Некротическая энергия","Психическая энергия"};String[] pactType={item==null?"Обычный":item.optString("pactDamageType","Обычный")};final boolean pactAvailable=WarlockInvocationRules.BLADE.equals(sheet.optString("pactInvocation"))&&"Колдун".equalsIgnoreCase(current.optString("class"));if(!pactAvailable){pactBlade[0]=false;if(ability[0].equals("cha"))ability[0]="auto";}TextView modeButton=button("",()->{},false);Runnable modeLabel=()->modeButton.setText(mode[0].equals("auto")?"Урон и атака: по справочнику":"Урон и атака: из листа / вручную");modeLabel.run();modeButton.setOnClickListener(v->{mode[0]=mode[0].equals("auto")?"manual":"auto";modeLabel.run();});form.addView(modeButton);space(form,7);TextView statButton=button("",()->{},false);Runnable statLabel=()->statButton.setText("Характеристика: "+(ability[0].equals("str")?"Сила":ability[0].equals("dex")?"Ловкость":ability[0].equals("cha")?"Харизма":"по правилам оружия"));statLabel.run();statButton.setOnClickListener(v->{ability[0]=ability[0].equals("auto")?"str":ability[0].equals("str")?"dex":ability[0].equals("dex")&&pactBlade[0]?"cha":"auto";statLabel.run();});form.addView(statButton);space(form,7);TextView profButton=button("",()->{},false);Runnable profLabel=()->profButton.setText((proficient[0]?"●":"○")+" Владение оружием");profLabel.run();profButton.setOnClickListener(v->{proficient[0]=!proficient[0];profLabel.run();});form.addView(profButton);space(form,7);TextView pactButton=button("",()->{},false),pactTypeButton=button("",()->{},false);Runnable pactLabel=()->{pactButton.setText(pactBlade[0]?"● Оружие договора":"○ Оружие договора");pactTypeButton.setVisibility(pactBlade[0]?View.VISIBLE:View.GONE);pactTypeButton.setText("Тип урона: "+pactType[0]);};pactButton.setOnClickListener(v->{pactBlade[0]=!pactBlade[0];if(!pactBlade[0]&&ability[0].equals("cha"))ability[0]="auto";statLabel.run();pactLabel.run();});pactTypeButton.setOnClickListener(v->{int choiceIndex=java.util.Arrays.asList(pactTypes).indexOf(pactType[0]);pactType[0]=pactTypes[(choiceIndex+1)%pactTypes.length];pactLabel.run();});if(pactAvailable){pactLabel.run();form.addView(pactButton);space(form,4);form.addView(pactTypeButton);space(form,4);form.addView(text("Для связанного оружия владение учитывается автоматически; в выборе характеристики доступна Харизма. Одновременно связано одно оружие.",11,MUTED,false));space(form,7);}TextView handsButton=button("",()->{},false);Runnable handsLabel=()->handsButton.setText(twoHand[0]?"● Универсальное: двумя руками":"○ Универсальное: одной рукой");handsLabel.run();handsButton.setOnClickListener(v->{twoHand[0]=!twoHand[0];handsLabel.run();});form.addView(handsButton);space(form,7);TextView offButton=button("",()->{},false);Runnable offLabel=()->offButton.setText(offHand[0]?(style[0]?"● Доп. атака · стиль боя":"● Дополнительная атака лёгким оружием"):"○ Обычная атака");offLabel.run();offButton.setOnClickListener(v->{if(!offHand[0]){offHand[0]=true;style[0]=false;}else if(!style[0])style[0]=true;else{offHand[0]=false;style[0]=false;}offLabel.run();});form.addView(offButton);space(form,7);TextView martialButton=button("",()->{},false);Runnable martialLabel=()->martialButton.setText(martial[0]?"● Кость боевых искусств монаха":"○ Кость боевых искусств монаха");martialLabel.run();martialButton.setOnClickListener(v->{martial[0]=!martial[0];martialLabel.run();});if(current.optString("class").equalsIgnoreCase("Монах")){form.addView(martialButton);space(form,4);form.addView(text("Для оружия монаха, без доспеха и щита.",11,MUTED,false));space(form,7);}for(int i=1;i<keys.length;i++){inputs[i]=field(form,labels[i],i==2?"Например, 1к6+2":labels[i]);inputs[i].setText(wrappedValue(item,keys[i]));}form.addView(text("Дополнительные эффекты и особые умения задаются вручную.",11,MUTED,false));java.util.function.Consumer<JSONObject> chooseWeapon=choice->{boolean same=item!=null&&wrappedValue(item,"name").equalsIgnoreCase(choice.optString("name"));inputs[0].setText(choice.optString("name"));inputs[0].setSelection(inputs[0].length());mode[0]="auto";ability[0]="auto";twoHand[0]=false;offHand[0]=false;style[0]=false;martial[0]=same&&item.optBoolean("damageMonkArts");pactBlade[0]=same&&item.optBoolean("damagePactBlade");pactType[0]=same?item.optString("pactDamageType","Обычный"):"Обычный";proficient[0]=same&&item.optBoolean("isProf");modeLabel.run();statLabel.run();handsLabel.run();offLabel.run();profLabel.run();martialLabel.run();pactLabel.run();};installWeaponSuggestions(inputs[0],chooseWeapon);TextView catalogButton=button("🔎  Выбрать из справочника",()->showWeaponSelector(chooseWeapon),false);catalogButton.setTextSize(12);form.addView(catalogButton,4);space(content,7);Dialog dialog=panelDialog(item==null?"Добавить оружие":"Изменить оружие",content);content.addView(button("Сохранить",()->{String name=inputs[0].getText().toString().trim();if(name.isEmpty()){showInfo("Укажите название","Введите название оружия.");return;}boolean same=item!=null&&name.equals(wrappedValue(item,"name"));String catalogName=same?item.optString("catalogName",name):name;if(mode[0].equals("auto")&&findWeapon(catalogName)==null){showInfo("Оружие не найдено","Выберите оружие из подсказок или укажите урон вручную.");return;}if(mode[0].equals("auto")&&twoHand[0]&&!findWeapon(catalogName).optString("properties").toLowerCase(java.util.Locale.ROOT).contains("универсальн")){showInfo("Две руки","Этот вариант доступен для универсального оружия.");return;}if(mode[0].equals("auto")&&offHand[0]&&!findWeapon(catalogName).optString("properties").toLowerCase(java.util.Locale.ROOT).contains("лёгк")){showInfo("Дополнительная атака","Для этой настройки выберите лёгкое оружие. Особые исключения можно задать вручную.");return;}if(pactBlade[0]&&mode[0].equals("auto")&&!findWeapon(catalogName).optString("category").toLowerCase(java.util.Locale.ROOT).contains("рукопаш")){showInfo("Оружие договора","Выберите рукопашное оружие. Для особого магического оружия можно ввести атаку и урон вручную.");return;}if(pactBlade[0])for(int i=0;i<weapons.length();i++){JSONObject other=weapons.optJSONObject(i);if(other!=null&&other!=item&&other.optBoolean("damagePactBlade")){showInfo("Оружие договора","Сначала снимите связь с другим оружием: одновременно можно связать только одно.");return;}}if(mode[0].equals("auto")&&martial[0]&&!monkWeapon(findWeapon(catalogName))){showInfo("Кость боевых искусств","Выберите простое рукопашное или лёгкое воинское рукопашное оружие монаха.");return;}try{JSONObject target=item==null?new JSONObject():item;for(int i=0;i<keys.length;i++)putWrapped(target,keys[i],inputs[i].getText().toString().trim());if(!same){target.remove("catalogName");target.remove("itemBonus");}target.put("damageMode",mode[0]);target.put("damageAbility",ability[0]);target.put("damageTwoHand",twoHand[0]);target.put("damageOffHand",offHand[0]);target.put("damageOffHandStyle",style[0]);target.put("damageMonkArts",martial[0]);target.put("damagePactBlade",pactBlade[0]);target.put("pactDamageType",pactType[0]);target.put("isProf",proficient[0]);if(item==null){target.put("id",UUID.randomUUID().toString());weapons.put(target);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));if(item!=null){space(content,5);content.addView(button("Удалить",()->{LinearLayout ask=column();ask.addView(text("Удалить оружие «"+wrappedValue(item,"name")+"»?",14,TEXT,false));space(ask,8);Dialog confirm=panelDialog("Удалить?",ask);ask.addView(button("Удалить",()->{weapons.remove(index);save();confirm.dismiss();dialog.dismiss();redrawSheetKeepingScroll();},true));space(ask,5);ask.addView(button("Отмена",confirm::dismiss,false));showDialog(confirm);},false));}space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void sheet() { if(current==null){guestSheet();return;} selectedTab=0; start("Лист персонажа  /  D&D 2024",current.optString("name"),current.optString("species")+"  ·  "+current.optString("class")+"  ·  уровень "+current.optInt("level"));((TextView)headingRow.getChildAt(0)).setTextSize(24);View sheetGap=root.getChildAt(root.indexOfChild((View)body.getParent())-1);sheetGap.getLayoutParams().height=dp(10);ImageView switchHero=new ImageView(this);switchHero.setImageResource(ru.tavern.dnd.R.drawable.ic_switch_character);switchHero.setScaleType(ImageView.ScaleType.CENTER);if(paper())switchHero.setColorFilter(0xff36553a);switchHero.setBackground(shape(paper()?0xffd0dbbe:0xff42594c,6));switchHero.setContentDescription("Выбрать другого персонажа");pressAnimation(switchHero);switchHero.setOnClickListener(v->home());LinearLayout.LayoutParams switchParams=new LinearLayout.LayoutParams(dp(46),dp(46));switchParams.setMargins(0,0,dp(8),0);topRow.addView(switchHero,topRow.getChildCount()-1,switchParams);
 
         renderCompactSummary(); renderSheetPages(); if(sheetPage==0)renderCompactSkills();else if(sheetPage==1)renderAttackPage();else if(sheetPage==2)renderFeatures();else if(sheetPage==3)renderEquipmentPage();else renderProfilePage();nav(); }
@@ -763,7 +949,7 @@ public class MainActivity extends Activity {
     // Contextual values stay separate from the roll: no target, activation or turn is inferred.
     private void hintLines(LinearLayout parent,String... names){
         if(current==null)return;
-        LinearLayout items=column();
+        Fold items=new Fold();
         ClassBonuses b=sheetBonuses();
         java.util.Set<String> used=new java.util.HashSet<>();
         for(String name:names){
@@ -781,8 +967,8 @@ public class MainActivity extends Activity {
             heading.setMinHeight(dp(34));heading.setGravity(Gravity.CENTER_VERTICAL);
             heading.setText("По ситуации · в итог не включено  ▾");
             heading.setOnClickListener(v->{
-                boolean open=items.getVisibility()==View.GONE;
-                items.setVisibility(open?View.VISIBLE:View.GONE);
+                boolean open=!foldedOpen(items);
+                unfold(items,open,null);
                 heading.setText("По ситуации · в итог не включено  "+(open?"▴":"▾"));
             });
         }
@@ -937,7 +1123,7 @@ public class MainActivity extends Activity {
 
     private void attackLines(LinearLayout parent,JSONObject weapon){
         if(!automaticWeapon(weapon))return;
-        JSONObject catalog=findWeapon(wrappedValue(weapon,"name"));
+        JSONObject catalog=findWeapon(weapon.optString("catalogName",wrappedValue(weapon,"name")));
         if(catalog==null)return;
         String stat=weaponAbility(weapon,catalog);
         JSONObject a=effectiveAbilities();
@@ -956,6 +1142,7 @@ public class MainActivity extends Activity {
             if(grant==null)grant=bonusFeature("Защитник".equals(effects().order)?"Божественный орден":"Первозданный орден","");
             bonusLine(parent,grant,signed(prof)+" · владение");
         }
+        if(weapon.optInt("itemBonus")!=0)parent.addView(text("Магическое оружие "+signed(weapon.optInt("itemBonus")),12,GOLD,true));
         if(archeryBonus(catalog))bonusLine(parent,bonusFeature("Стрельба",""),"+2");
         hintLines(parent,"Направленный удар","Непревзойдённый навык","Клинки души",catalog.optString("category").contains("рукопаш")?"Священное оружие":"");
     }
@@ -966,6 +1153,7 @@ public class MainActivity extends Activity {
 
     private void damageLines(LinearLayout parent,DamageInfo info){
         if(!info.suppressed&&!info.stat.isEmpty())modifierLines(parent,info.stat);
+        if(info.itemBonus!=0)parent.addView(text("Магическое оружие "+signed(info.itemBonus),12,GOLD,true));
         if(info.rage>0)bonusLine(parent,bonusFeature("Ярость",""),signed(info.rage));
         if(info.styleBonus>0)bonusLine(parent,bonusFeature("Сражение двумя оружиями",""),signed(info.styleBonus));
         if(info.monkDie!=null)bonusLine(parent,bonusFeature("Боевые искусства",""),info.monkDie);
@@ -1027,7 +1215,28 @@ public class MainActivity extends Activity {
             if(c.tough&&!c.traits.contains("Крепкий"))bonusLine(content,bonusFeature("Универсальность",""),signed(c.level*2)+" · Крепкий");
             modifierLines(content,"con");
         }space(content,10);Dialog dialog=panelDialog("Хиты",content);LinearLayout counters=new LinearLayout(this);for(int delta:new int[]{-1,1}){TextView b=button(delta<0?"− 1":"+ 1",()->{if(!v.has("hp-current")){dialog.dismiss();editCharacterNumber("Текущие хиты",v,"hp-current",0,hpLimit(v));return;}int hp=v.optInt("hp-current"),max=hpLimit(v);try{v.put("hp-current",Math.max(0,Math.min(max,Math.min(max,hp)+delta)));save();update.run();}catch(JSONException ignored){}},false);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1);if(delta>0)p.setMargins(dp(6),0,0,0);counters.addView(b,p);}content.addView(counters);space(content,8);content.addView(button("Изменить текущие хиты",()->{dialog.dismiss();editCharacterNumber("Текущие хиты",v,"hp-current",0,hpLimit(v));},false));space(content,6);content.addView(button("Изменить максимум",()->{dialog.dismiss();editCharacterNumber("Базовый максимум хитов",v,"hp-max",0,9999);},false));space(content,6);content.addView(button("Изменить временные хиты",()->{dialog.dismiss();editCharacterNumber("Временные хиты",v,"hp-temp",0,9999);},false));space(content,6);content.addView(button("Готово",dialog::dismiss,true));dialog.setOnDismissListener(d->redrawSheetKeepingScroll());showDialog(dialog);}
-    private void renderSheetPages(){String[] names={"Навыки","Атаки","Особенности","Снаряжение","О персонаже"};for(int row=0;row<2;row++){LinearLayout line=new LinearLayout(this);int from=row==0?0:3,to=row==0?3:5;for(int i=from;i<to;i++){final int index=i;TextView tab=button(names[i],()->{if(sheetPage==index){goTab(0);return;}rememberPage();sheetPage=index;sheet();restorePage();},i==sheetPage);tab.setTextSize(11);tab.setSingleLine(true);tab.setHorizontallyScrolling(false);tab.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(40),1);if(i>from)lp.setMargins(dp(5),0,0,0);line.addView(tab,lp);}body.addView(line);space(body,5);}space(body,5);}
+    private void renderSheetPages(){
+        String[] names={"Навыки","Атаки","Умения","Вещи","Профиль"};
+        int[] icons={R.drawable.ic_nav_dice,R.drawable.ic_nav_arms,R.drawable.ic_nav_talents,R.drawable.ic_nav_pack,R.drawable.ic_nav_profile};
+        LinearLayout line=new LinearLayout(this);
+        for(int i=0;i<names.length;i++){
+            int index=i;
+            LinearLayout tab=tabTile(names[i],icons[i],i==sheetPage,false,true);
+            tab.setOnClickListener(v->{
+                if(sheetPage==index){goTab(0);return;}
+                rememberPage();
+                sheetPage=index;
+                sheet();
+                restorePage();
+            });
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(52),1);
+            if(i>0)lp.leftMargin=dp(4);
+            line.addView(tab,lp);
+        }
+        body.addView(line);
+        space(body,9);
+    }
+
     private void renderCompactSkills(){JSONObject sheet=current.optJSONObject("sheet"),abilities=effectiveAbilities(),skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");int prof=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);LinearLayout columns=new LinearLayout(this),left=column(),right=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(0,0,dp(4),0);columns.addView(left,lp);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.setMargins(dp(4),0,0,0);columns.addView(right,rp);body.addView(columns);String[] akeys={"str","con","int","dex","wis","cha"},anames={"Сила","Телосложение","Интеллект","Ловкость","Мудрость","Харизма"};String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};for(int i=0;i<akeys.length;i++){String key=akeys[i],name=anames[i];LinearLayout column=i<3?left:right;boolean present=abilities.has(key);int score=abilities.optInt(key),base=present?abilityModifier(score):0,saveMult=effects().saves.contains(key)?1:proficiencyMultiplier(saves==null?null:saves.optJSONObject(key)),saveBonus=base+prof*saveMult+protection();LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(name.toUpperCase(java.util.Locale.ROOT),13,TEXT,true);title.setMaxLines(1);title.setGravity(Gravity.CENTER_VERTICAL);
         int titleSpace=Math.max(dp(45),(getResources().getDisplayMetrics().widthPixels-dp(44))/2-dp(67));
         fitLabel(title,titleSpace-dp(3));title.setMaxWidth(titleSpace);header.addView(title,new LinearLayout.LayoutParams(-2,dp(42)));header.addView(editIcon("Изменить "+name,()->editAbility(name,key,keys,labels,bases)),new LinearLayout.LayoutParams(dp(34),dp(42)));header.addView(new View(this),new LinearLayout.LayoutParams(0,dp(1),1));TextView scoreView=text(present?String.valueOf(score):"—",17,TEXT,true);scoreView.setGravity(Gravity.CENTER);header.addView(scoreView,new LinearLayout.LayoutParams(dp(30),dp(42)));column.addView(header);LinearLayout rolls=new LinearLayout(this);rolls.addView(rollCell("ПРОВ.",present?signed(base+charm(key)):"—",()->{if(present)sheetCheck(name,base+charm(key),key,null,0,prof,false);}),new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(42),1);sp.setMargins(dp(4),0,0,0);rolls.addView(rollCell("СПАС.",present?signed(saveBonus):"—",()->{if(present)sheetCheck("Спасбросок · "+name,saveBonus,key,null,saveMult,prof,true);}),sp);column.addView(rolls);space(column,4);for(int j=0;j<keys.length;j++){if(!key.equals(bases[j]))continue;JSONObject entry=skills==null?null:skills.optJSONObject(keys[j]);int mult=effectiveSkill(keys[j],entry),bonus=base+charm(key)+skillProficiency(prof,mult)+orderSkillBonus(sheet,keys[j]);String skillName=labels[j],skillKey=keys[j];LinearLayout skill=new LinearLayout(this);skill.setGravity(Gravity.CENTER_VERTICAL);skill.setPadding(0,0,dp(5),0);ProficiencyMark skillMark=new ProficiencyMark(mult);skill.addView(skillMark,new LinearLayout.LayoutParams(dp(26),dp(44)));TextView skillLabel=text(skillName,11,TEXT,mult>0);skillLabel.setContentDescription(skillName+": "+(mult==0?"нет владения":mult==1?"владение":"мастерство"));skillLabel.setMaxLines(2);if(getResources().getConfiguration().screenWidthDp<360){skillLabel.setTextSize(10);if(skillName.equals("Проницательность"))skillLabel.setText("Проница-\nтельность");else skillLabel.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);}skill.addView(skillLabel,new LinearLayout.LayoutParams(0,-2,1));TextView bonusLabel=text(present?signed(bonus):"—",14,TEXT,true);bonusLabel.setGravity(Gravity.CENTER);skill.addView(bonusLabel,new LinearLayout.LayoutParams(dp(35),dp(42)));bonusLabel.setContentDescription("Бросить "+skillName+", "+(present?signed(bonus):"характеристика не задана"));bonusLabel.setOnClickListener(v->{if(present)sheetCheck(skillName,bonus,key,skillKey,mult,prof,false);});column.addView(skill,new LinearLayout.LayoutParams(-1,dp(44)));space(column,4);}space(column,10);}space(body,8);body.addView(text("Закрашенный круг — владение, двойной — мастерство. Нажмите на число для броска.",11,MUTED,false));}
@@ -1039,14 +1248,224 @@ public class MainActivity extends Activity {
     private void editArmorProficiencies(){JSONObject existing=armorProficiencies();String[] keys={"armor-light","armor-medium","armor-heavy","armor-label"},labels={"Лёгкие доспехи","Средние доспехи","Тяжёлые доспехи","Щит"};boolean[] draft=new boolean[4];for(int i=0;i<4;i++){JSONObject value=existing==null?null:existing.optJSONObject(keys[i]);draft[i]=value!=null&&value.optBoolean("value");}LinearLayout content=column();Dialog dialog=panelDialog("Владение доспехами",content);for(int i=0;i<4;i++){final int n=i;TextView choice=button("",()->{},false);boolean granted=effects().training.contains(keys[n]);choice.setEnabled(!granted);Runnable update=()->{boolean active=draft[n]||granted;choice.setText((active?"●  ":"○  ")+labels[n]+(granted?" · от особенности":""));choice.setBackground(shape(active?PRIMARY:HEADER,6));};update.run();choice.setOnClickListener(v->{draft[n]=!draft[n];update.run();});content.addView(choice,new LinearLayout.LayoutParams(-1,dp(48)));space(content,5);}content.addView(button("Сохранить",()->{try{JSONObject prof=characterSection("proficiencies");for(int i=0;i<keys.length;i++){JSONObject item=prof.optJSONObject(keys[i]);if(item==null){item=new JSONObject();prof.put(keys[i],item);}item.put("value",draft[i]);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void renderWeaponProficiencies(LinearLayout parent){JSONObject prof=armorProficiencies();editableHeading(parent,"ВЛАДЕНИЕ ОРУЖИЕМ",()->editWeaponProficiencies());String[] keys={"weapon-simple","weapon-martial","weapon-other"},labels={"Простое","Воинское","Другое"};LinearLayout row=new LinearLayout(this);for(int i=0;i<keys.length;i++){JSONObject value=prof==null?null:prof.optJSONObject(keys[i]);boolean active=effects().training.contains(keys[i])||value!=null&&value.optBoolean("value");TextView chip=text((active?"●  ":"○  ")+labels[i],11,active?TEXT:MUTED,active);chip.setGravity(Gravity.CENTER);chip.setSingleLine(true);chip.setHorizontallyScrolling(false);chip.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);chip.setBackground(shape(active?PRIMARY:HEADER,6));chip.setContentDescription(labels[i]+(active?", есть владение":", владение не отмечено"));chip.setOnClickListener(v->editWeaponProficiencies());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(40),1);if(i>0)p.setMargins(dp(4),0,0,0);row.addView(chip,p);}parent.addView(row);}
     private void editWeaponProficiencies(){JSONObject existing=armorProficiencies();String[] keys={"weapon-simple","weapon-martial","weapon-other"},labels={"Простое оружие","Воинское оружие","Другое оружие"};boolean[] draft=new boolean[3];for(int i=0;i<keys.length;i++){JSONObject value=existing==null?null:existing.optJSONObject(keys[i]);draft[i]=value!=null&&value.optBoolean("value");}LinearLayout content=column();Dialog dialog=panelDialog("Владение оружием",content);for(int i=0;i<keys.length;i++){final int n=i;TextView choice=button("",()->{},false);boolean granted=effects().training.contains(keys[n]);choice.setEnabled(!granted);Runnable update=()->{boolean active=draft[n]||granted;choice.setText((active?"●  ":"○  ")+labels[n]+(granted?" · от особенности":""));choice.setBackground(shape(active?PRIMARY:HEADER,6));};update.run();choice.setOnClickListener(v->{draft[n]=!draft[n];update.run();});content.addView(choice,new LinearLayout.LayoutParams(-1,dp(48)));space(content,5);}content.addView(button("Сохранить",()->{try{JSONObject prof=characterSection("proficiencies");for(int i=0;i<keys.length;i++){JSONObject item=prof.optJSONObject(keys[i]);if(item==null){item=new JSONObject();prof.put(keys[i],item);}item.put("value",draft[i]);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,5);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
-    private void renderEquipmentPage(){JSONObject notes=characterSection("notes"),coins=characterSection("coins");LinearLayout box=card(body);editableHeading(box,"СНАРЯЖЕНИЕ",()->editTextEntry(notes,"equipment","Снаряжение",true));space(box,5);String gear=notes.optString("equipment");box.addView(text(gear.isEmpty()?"Снаряжение не указано.":gear,14,TEXT,false));LinearLayout prof=card(body);editableHeading(prof,"ВЛАДЕНИЯ И ЯЗЫКИ",()->editTextEntry(notes,"prof","Владения и языки",true));space(prof,5);String value=notes.optString("prof");for(String grant:effects().notes)if(!value.toLowerCase(java.util.Locale.ROOT).contains(grant.toLowerCase(java.util.Locale.ROOT)))value+=(value.isEmpty()?"":"\n")+grant;prof.addView(text(value.isEmpty()?"Владения не указаны.":value,14,TEXT,false));space(prof,10);for(java.util.Map.Entry<Integer,String> grant:effects().featDetails.entrySet())trainingLine(prof,grant.getKey(),grant.getValue());
+    // Keep the text field readable by existing sheets and exports.
+    private JSONArray inventory(JSONObject notes) throws JSONException {
+        JSONArray rows=notes.optJSONArray("inventory");
+        if(rows!=null)return rows;
+        rows=new JSONArray();
+        for(String line:notes.optString("equipment").split("\\r?\\n")){
+            line=line.trim();
+            if(!line.isEmpty())rows.put(new JSONObject().put("label",InventoryRules.label(line))
+                    .put("count",InventoryRules.quantity(line)).put("legacy",true));
+        }
+        notes.put("inventory",rows);
+        return rows;
+    }
+
+    private void writeInventory(JSONObject notes,JSONArray rows) throws JSONException {
+        StringBuilder text=new StringBuilder();
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            if(i!=0)text.append('\n');
+            text.append(InventoryRules.line(row.getString("label"),row.optInt("count",1)));
+        }
+        notes.put("inventory",rows).put("equipment",text.toString());
+        save();
+    }
+
+    private JSONObject lookupGear(JSONObject row){
+        String label=row.optString("label"),source=row.optString("source",label);
+        if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);
+        loadEquipmentVariants();
+        if(!row.optBoolean("magic")){
+            for(int i=0;i<equipmentData.length();i++){
+                JSONObject m=equipmentData.optJSONObject(i);
+                if(source.equalsIgnoreCase(m.optString("name")))return m;
+                JSONArray variants=equipmentVariants.optJSONArray(m.optString("name"));
+                if(variants!=null)for(int j=0;j<variants.length();j++){
+                    JSONObject v=variants.optJSONObject(j);
+                    String name=v.optString("name");
+                    if(source.equalsIgnoreCase(name)||source.equalsIgnoreCase(name+" × "+v.optString("quantity")))return v;
+                }
+            }
+            if(row.has("source"))return null;
+        }
+        if(magicItems==null)magicItems=readAsset("magic_items.json");
+        String resolved=source;
+        if(!row.has("source")){
+            if(source.endsWith(")")&&source.contains(" ("))resolved=source.substring(0,source.lastIndexOf(" ("));
+            if(source.matches(".+ \\+[123]$")){
+                String plain=source.substring(0,source.length()-3);
+                resolved=(findWeapon(plain)==null?plain:"Оружие")+" +1, +2, +3";
+            }
+        }
+        for(int i=0;i<magicItems.length();i++){
+            JSONObject m=magicItems.optJSONObject(i);
+            if(resolved.equalsIgnoreCase(m.optString("name"))||source.equalsIgnoreCase(m.optString("name")))return m;
+        }
+        return null;
+    }
+
+    private void renderInventory(LinearLayout box,JSONObject notes){
+        editableHeading(box,"СНАРЯЖЕНИЕ",()->editInventory(notes));
+        try{
+            JSONArray rows=inventory(notes);
+            if(rows.length()==0)box.addView(text("Добавьте предмет из справочника или впишите его с помощью карандаша.",13,MUTED,false));
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.getJSONObject(i);
+                String label=row.optString("label");
+                LinearLayout line=new LinearLayout(this);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.setMinimumHeight(dp(48));
+                line.setPadding(dp(9),dp(6),dp(9),dp(6));
+                line.setBackground(shape(HEADER,7));
+                line.addView(text(label,14,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+                TextView count=text("× "+row.optInt("count",1),13,GOLD,true);
+                count.setPadding(dp(6),0,dp(9),0);
+                line.addView(count);
+                line.addView(text("›",22,GOLD,true));
+                line.setContentDescription(label+", количество "+row.optInt("count",1)+", открыть карточку");
+                line.setOnClickListener(v->{
+                    JSONObject item=lookupGear(row);
+                    if(item==null)item=new JSONObject();
+                    bookDetail(item,item.optString("category","Снаряжение"),item.optInt("rarity",-1),null,row);
+                });
+                pressAnimation(line);
+                space(box,5);
+                box.addView(line);
+            }
+        }catch(JSONException error){showInfo("Снаряжение","Не удалось прочитать список вещей.");}
+    }
+
+    private java.util.List<JSONObject> linkedAttacks(JSONObject row,JSONArray rows){
+        java.util.List<JSONObject> matches=new java.util.ArrayList<>();
+        JSONArray attacks=current.optJSONObject("sheet").optJSONArray("weapons");
+        if(attacks==null)return matches;
+        String link=row.optString("attackId");
+        java.util.Set<String> used=new java.util.HashSet<>();
+        if(row.optBoolean("legacy"))for(int i=0;i<rows.length();i++)used.add(rows.optJSONObject(i).optString("attackId"));
+        for(int i=0;i<attacks.length();i++){
+            JSONObject w=attacks.optJSONObject(i);
+            if(w==null)continue;
+            String id=w.optString("id");
+            if(!link.isEmpty()&&link.equals(id))matches.add(w);
+            else if(row.optBoolean("legacy")&&(id.isEmpty()||!used.contains(id))&&InventoryRules.matchesAttack(
+                    row.optString("label"),wrappedValue(w,"name"),w.optString("catalogName")))matches.add(w);
+        }
+        return matches;
+    }
+
+    private void editInventory(JSONObject notes){
+        LinearLayout panel=column();
+        panel.addView(text("Каждый предмет с новой строки. Количество можно указать в конце, например «Факел × 3».",13,MUTED,false));
+        space(panel,8);
+        EditText input=editorInput(notes.optString("equipment"),true);
+        panel.addView(input,new LinearLayout.LayoutParams(-1,dp(210)));
+        Dialog dialog=panelDialog("Снаряжение",panel);
+        space(panel,10);
+        panel.addView(button("Сохранить",()->{
+            try{
+                JSONArray old=inventory(notes),next=new JSONArray();
+                boolean[] taken=new boolean[old.length()];
+                for(String part:input.getText().toString().split("\\r?\\n")){
+                    String line=part.trim();
+                    if(line.isEmpty())continue;
+                    String label=InventoryRules.label(line);
+                    JSONObject row=new JSONObject().put("label",label).put("legacy",true);
+                    for(int i=0;i<old.length();i++)if(!taken[i]&&label.equals(old.getJSONObject(i).optString("label"))){
+                        row=new JSONObject(old.getJSONObject(i).toString());taken[i]=true;break;
+                    }
+                    next.put(row.put("count",InventoryRules.quantity(line)));
+                }
+                for(int i=0;i<old.length();i++)if(!taken[i]&&!linkedAttacks(old.getJSONObject(i),old).isEmpty()){
+                    showInfo("Связанная атака","Удалите «"+old.getJSONObject(i).optString("label")+"» через карточку предмета, чтобы проверить связанную атаку.");
+                    return;
+                }
+                writeInventory(notes,next);
+                dialog.dismiss();redrawSheetKeepingScroll();
+            }catch(JSONException e){showInfo("Снаряжение","Не удалось сохранить список.");}
+        },true));
+        space(panel,6);
+        panel.addView(button("Отмена",dialog::dismiss,false));
+        showDialog(dialog);
+    }
+
+    private void inventoryControls(LinearLayout panel,Dialog dialog,JSONObject row){
+        JSONObject notes=characterSection("notes");
+        JSONArray rows=notes.optJSONArray("inventory");
+        EditText quantity=editorInput(String.valueOf(row.optInt("count",1)),false);
+        quantity.setSelectAllOnFocus(true);
+        quantity.setContentDescription("Количество");
+        panel.addView(text("КОЛИЧЕСТВО",11,GOLD,true));
+        space(panel,5);
+        panel.addView(numberStepper(quantity,1,999999999),new LinearLayout.LayoutParams(-1,dp(48)));
+        space(panel,9);
+        LinearLayout actions=new LinearLayout(this);
+        actions.addView(button("Удалить",()->confirmItemRemoval(dialog,row,notes,rows),false),new LinearLayout.LayoutParams(0,dp(46),1));
+        LinearLayout.LayoutParams saveButton=new LinearLayout.LayoutParams(0,dp(46),1.25f);
+        saveButton.leftMargin=dp(6);
+        actions.addView(button("Сохранить",()->{
+            try{
+                int value=Integer.parseInt(quantity.getText().toString().trim());
+                if(value<1||value>999999999)throw new NumberFormatException();
+                row.put("count",value);
+                writeInventory(notes,rows);
+                dialog.dismiss();redrawSheetKeepingScroll();
+            }catch(NumberFormatException e){showInfo("Количество","Введите число от 1 до 999 999 999. Чтобы убрать предмет, нажмите «Удалить».");}
+            catch(JSONException e){showInfo("Снаряжение","Не удалось сохранить количество.");}
+        },true),saveButton);
+        panel.addView(actions);
+        space(panel,6);
+        panel.addView(button("Закрыть",dialog::dismiss,false));
+    }
+
+    private void confirmItemRemoval(Dialog card,JSONObject row,JSONObject notes,JSONArray rows){
+        java.util.List<JSONObject> matches=linkedAttacks(row,rows);
+        LinearLayout panel=column();
+        Dialog ask=panelDialog("Удалить предмет?",panel);
+        String label=InventoryRules.line(row.optString("label"),row.optInt("count",1));
+        boolean legacy=row.optBoolean("legacy")&&!matches.isEmpty();
+        panel.addView(text("«"+label+"»"+(legacy?"\nВ старом листе нет точной связи. Выберите атаку для удаления или оставьте атаки.":matches.isEmpty()?"":"\nСвязанная атака «"+wrappedValue(matches.get(0),"name")+"» тоже будет удалена."),14,TEXT,false));
+        space(panel,10);
+        java.util.function.Consumer<JSONObject> remove=weapon->{
+            try{
+                if(weapon!=null){
+                    JSONArray attacks=current.optJSONObject("sheet").optJSONArray("weapons");
+                    for(int i=0;i<attacks.length();i++)if(attacks.optJSONObject(i)==weapon){attacks.remove(i);break;}
+                }
+                for(int i=0;i<rows.length();i++)if(rows.optJSONObject(i)==row){rows.remove(i);break;}
+                writeInventory(notes,rows);
+                ask.dismiss();card.dismiss();redrawSheetKeepingScroll();
+            }catch(JSONException e){showInfo("Снаряжение","Не удалось удалить предмет.");}
+        };
+        if(legacy){
+            ScrollView scroll=new ScrollView(this);
+            LinearLayout options=column();
+            scroll.addView(options);
+            for(int i=0;i<matches.size();i++){
+                JSONObject w=matches.get(i);
+                String title=(i+1)+". "+wrappedValue(w,"name")+"  ·  "+attackValue(w)+"  ·  "+damageInfo(w).formula;
+                options.addView(button(title,()->remove.accept(w),true));
+                space(options,6);
+            }
+            panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(Math.min(3,matches.size())*56)));
+            panel.addView(button("Удалить только предмет",()->remove.accept(null),false));
+        }else panel.addView(button("Удалить",()->remove.accept(matches.isEmpty()?null:matches.get(0)),true));
+        space(panel,6);
+        panel.addView(button("Отмена",ask::dismiss,false));
+        showDialog(ask);
+    }
+
+    private void renderEquipmentPage(){JSONObject notes=characterSection("notes"),coins=characterSection("coins");renderCoins(coins);LinearLayout box=card(body);renderInventory(box,notes);LinearLayout prof=card(body);editableHeading(prof,"ВЛАДЕНИЯ И ЯЗЫКИ",()->editTextEntry(notes,"prof","Владения и языки",true));space(prof,5);String value=notes.optString("prof");for(String grant:effects().notes)if(!value.toLowerCase(java.util.Locale.ROOT).contains(grant.toLowerCase(java.util.Locale.ROOT)))value+=(value.isEmpty()?"":"\n")+grant;prof.addView(text(value.isEmpty()?"Владения не указаны.":value,14,TEXT,false));space(prof,10);for(java.util.Map.Entry<Integer,String> grant:effects().featDetails.entrySet())trainingLine(prof,grant.getKey(),grant.getValue());
         bonusLine(prof,bonusFeature("Телепат",""),"Телепатия 60 фт");
         renderArmorProficiencies(prof);
         bonusLine(prof,bonusFeature("Знаток лёгких доспехов",""),"Лёгкие и щиты");
         bonusLine(prof,bonusFeature("Знаток средних доспехов",""),"Средние");
         bonusLine(prof,bonusFeature("Знаток тяжёлых доспехов",""),"Тяжёлые");
         space(prof,8);renderWeaponProficiencies(prof);
-        bonusLine(prof,bonusFeature("Воинская подготовка",""),"Воинское");LinearLayout money=card(body);money.addView(text("МОНЕТЫ",12,GOLD,true));space(money,7);LinearLayout row=new LinearLayout(this);String[] ck={"cp","sp","gp","pp"},cl={"МЕДЬ","СЕРЕБРО","ЗОЛОТО","ПЛАТИНА"};for(int i=0;i<ck.length;i++){String key=ck[i],label=cl[i];JSONObject coin=coins.optJSONObject(key);String amount=coin==null?"0":coin.optString("value","0");LinearLayout cell=column();cell.setGravity(Gravity.CENTER);cell.setBackground(shape(HEADER,6));TextView number=text(amount+"  ✎",14,TEXT,true);flipInlinePencil(number);number.setGravity(Gravity.CENTER);number.setSingleLine(true);number.setHorizontallyScrolling(false);number.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);cell.addView(number,new LinearLayout.LayoutParams(-1,dp(28)));TextView kind=text(label,9,GOLD,true);kind.setSingleLine(true);kind.setHorizontallyScrolling(false);kind.setGravity(Gravity.CENTER);kind.setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP);cell.addView(kind,new LinearLayout.LayoutParams(-1,dp(20)));cell.setContentDescription("Изменить монеты: "+label);cell.setOnClickListener(v->{try{JSONObject item=coins.optJSONObject(key);if(item==null){item=new JSONObject();item.put("value",0);coins.put(key,item);}editCoinAmount(label,item);}catch(JSONException ignored){}});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);if(i>0)p.setMargins(dp(4),0,0,0);row.addView(cell,p);}money.addView(row);}
+        bonusLine(prof,bonusFeature("Воинская подготовка",""),"Воинское");}
+
+    private void renderCoins(JSONObject coins){LinearLayout money=card(body);money.addView(text("МОНЕТЫ",12,GOLD,true));space(money,7);LinearLayout row=new LinearLayout(this);String[] ck={"cp","sp","gp","pp"},cl={"МЕДЬ","СЕРЕБРО","ЗОЛОТО","ПЛАТИНА"};for(int i=0;i<ck.length;i++){String key=ck[i],label=cl[i];JSONObject coin=coins.optJSONObject(key);String amount=coin==null?"0":coin.optString("value","0");LinearLayout cell=column();cell.setGravity(Gravity.CENTER);cell.setBackground(shape(HEADER,6));TextView number=text(amount+"  ✎",14,TEXT,true);flipInlinePencil(number);number.setGravity(Gravity.CENTER);number.setSingleLine(true);number.setHorizontallyScrolling(false);number.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);cell.addView(number,new LinearLayout.LayoutParams(-1,dp(28)));TextView kind=text(label,9,GOLD,true);kind.setSingleLine(true);kind.setHorizontallyScrolling(false);kind.setGravity(Gravity.CENTER);kind.setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP);cell.addView(kind,new LinearLayout.LayoutParams(-1,dp(20)));cell.setContentDescription("Изменить монеты: "+label);cell.setOnClickListener(v->{try{JSONObject item=coins.optJSONObject(key);if(item==null){item=new JSONObject();item.put("value",0);coins.put(key,item);}editCoinAmount(label,item);}catch(JSONException ignored){}});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);if(i>0)p.setMargins(dp(4),0,0,0);row.addView(cell,p);}money.addView(row);}
     private void addLevelResource(JSONObject sheet, String key, String name, int maximum, String notes) throws JSONException {
         JSONObject resources=sheet.optJSONObject("resources");
         if(resources==null){resources=new JSONObject();sheet.put("resources",resources);}
@@ -1210,8 +1629,8 @@ public class MainActivity extends Activity {
 
     private void renderProfilePage(){JSONObject notes=characterSection("notes");LinearLayout box=card(body);String path=current.optString("image");if(!path.isEmpty()){ImageView image=new ImageView(this);image.setImageURI(Uri.fromFile(new File(path)));image.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(image,new LinearLayout.LayoutParams(-1,dp(160)));space(box,10);}for(String[] f:new String[][]{{"name","Имя"},{"species","Раса"},{"subspecies","Подвид"},{"class","Класс"},{"subclass","Подкласс"},{"background","Предыстория"}}){String key=f[0],label=f[1],v=current.optString(key);editableHeading(box,label.toUpperCase(java.util.Locale.ROOT),()->editTextEntry(current,key,label,false));box.addView(text(v.isEmpty()?"Не указано":v,14,TEXT,false));space(box,4);}editableHeading(box,"УРОВЕНЬ",()->editCharacterNumber("Уровень",current,"level",1,20));box.addView(text(String.valueOf(current.optInt("level",1)),14,TEXT,false));space(box,6);final TextView[] levelButton={null};levelButton[0]=button("Повысить уровень",()->beginLevelUp(levelButton[0]),false);box.addView(levelButton[0]);if(current.optString("subclass").equals("Круг земли")){space(box,8);box.addView(button(current.optString("land").isEmpty()?"Выбрать тип земли":"Тип земли: "+current.optString("land")+" ▾",this::chooseLand,false));}String[] keys={"personality","ideals","flaws","bonds","quests","background","appearance","notes-1","notes-2","notes-3"},labels={"Характер","Идеалы","Слабости","Привязанности","Цели","Предыстория: история","Внешность","Заметка 1","Заметка 2","Заметка 3"};for(int i=0;i<keys.length;i++){String key=keys[i],label=labels[i],value=notes.optString(key);space(box,6);editableHeading(box,label.toUpperCase(java.util.Locale.ROOT),()->editTextEntry(notes,key,label,true));box.addView(text(value.isEmpty()?"Не указано":value,14,TEXT,false));}}
     private void itemColumn(LinearLayout col,String title,String key){ LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView label=text(title,11,GOLD,true);header.addView(label,new LinearLayout.LayoutParams(0,-2,1));TextView add=text("+",19,GOLD,true);add.setGravity(Gravity.CENTER);add.setBackground(shape(PANEL,5));add.setContentDescription(key.equals("spells")?"Открыть каталог заклинаний":"Добавить особенность");pressAnimation(add);add.setOnClickListener(v->{if(key.equals("spells"))goTab(1);else addItem(key);});header.addView(add,new LinearLayout.LayoutParams(dp(32),dp(32)));col.addView(header);space(col,9); JSONArray arr=current.optJSONArray(key); if(arr==null){arr=new JSONArray();try{current.put(key,arr);}catch(Exception ignored){}} final JSONArray items=arr; JSONArray granted=key.equals("spells")?subclassSpells(current.optString("subclass")+(current.optString("subclass").equals("Круг земли")&&!current.optString("land").isEmpty()?": "+current.optString("land"):""),current.optInt("level")):new JSONArray();if(items.length()==0&&granted.length()==0){TextView empty=text("Пока пусто",13,MUTED,false);empty.setPadding(0,dp(8),0,dp(12));col.addView(empty);} if(granted.length()>0){loadSpells();col.addView(text("ОТ ПОДКЛАССА",10,GOLD,true));space(col,6);for(int i=0;i<granted.length();i++){JSONObject grant=granted.optJSONObject(i);String spellName=grant.optString("name");JSONObject spell=findSpell(spellName);TextView b=button(spellName,()->{if(spell!=null)spellDetail(spell);else showInfo(spellName,"Описание этого заклинания пока не найдено в справочнике.");},false);b.setContentDescription(spellName+" — заклинание подкласса"+(current.optString("subclass").equalsIgnoreCase("Путь дикого сердца")?", только ритуал":""));col.addView(b);space(col,7);}if(current.optString("subclass").equalsIgnoreCase("Путь дикого сердца")){col.addView(text("Только ритуалы · Мудрость",11,MUTED,false));space(col,7);}else if(current.optString("subclass").equals("Круг звёзд")){col.addView(text("Пока у вас есть звёздная карта",11,MUTED,false));space(col,7);}else if(current.optString("subclass").equals("Круг земли")){col.addView(text("Тип земли: "+current.optString("land")+" · выбирается после отдыха",11,MUTED,false));space(col,7);}} for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item==null)continue;final int index=i;if(key.equals("features")){TextView b=button(item.optString("title")+"  ⓘ",()->{},false);b.setOnClickListener(v->featurePopup(b,item,items,index));col.addView(b);space(col,7);}else{String name=item.optString("catalogName",item.optString("title"));if(grantedSpell(name))continue;TextView b=button(item.optString("title")+(item.optBoolean("unresolved")?"  ?":""),()->{if(item.optBoolean("unresolved")){resolveImportedSpell(item);return;}loadSpells();JSONObject spell=findSpell(name);if(spell!=null)spellDetail(spell);else showItem(item,items,index);},false);col.addView(b);space(col,7);}} }
-    private void showItem(JSONObject item,JSONArray items,int index){LinearLayout content=column(); ScrollView scroll=new ScrollView(this); TextView description=text("",15,TEXT,false); description.setText(markdown(item.optString("description"))); scroll.addView(description); content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(280),Math.max(dp(60),dp(item.optString("description").length()/30*24+40))))); space(content,12); Dialog dialog=panelDialog(item.optString("title"),content); content.addView(button("Закрыть",dialog::dismiss,true)); space(content,8); content.addView(button("Удалить",()->{dialog.dismiss();items.remove(index);save();sheet();},false)); showDialog(dialog); }
-    private void addItem(String key){ LinearLayout form=column(); EditText title=field(form,"Название","Например, Огненный шар"); EditText description=new EditText(this); description.setTextColor(TEXT); description.setHintTextColor(MUTED); description.setHint("Описание"); description.setTextSize(15); description.setMinLines(3); description.setGravity(Gravity.TOP); description.setPadding(dp(12),dp(10),dp(12),dp(10)); description.setBackground(shape(HEADER,6)); form.addView(description,new LinearLayout.LayoutParams(-1,dp(100))); space(form,12); Dialog dialog=panelDialog(key.equals("spells")?"Новое заклинание":"Новая особенность",form); form.addView(button("Добавить",()->{if(title.getText().toString().trim().isEmpty()||description.getText().toString().trim().isEmpty()){showInfo("Заполните поля","Введите название и описание.");return;} try{JSONObject item=new JSONObject();item.put("title",title.getText().toString().trim());item.put("description",description.getText().toString().trim());current.getJSONArray(key).put(item);save();dialog.dismiss();sheet();}catch(Exception e){showInfo("Ошибка","Не удалось сохранить запись.");}},true)); space(form,8); form.addView(button("Отмена",dialog::dismiss,false)); showDialog(dialog); }
+    private void showItem(JSONObject item,JSONArray items,int index){LinearLayout content=column(); ScrollView scroll=new ScrollView(this); TextView description=text("",15,TEXT,false); description.setText(markdown(item.optString("description")));linkTerms(description); scroll.addView(description); content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(280),Math.max(dp(60),dp(item.optString("description").length()/30*24+40))))); space(content,12); Dialog dialog=panelDialog(item.optString("title"),content); content.addView(button("Закрыть",dialog::dismiss,true)); space(content,8); content.addView(button("Удалить",()->{dialog.dismiss();items.remove(index);save();sheet();},false)); showDialog(dialog); }
+    private void addItem(String key){ LinearLayout form=column(); EditText title=field(form,"Название","Например, Огненный шар"); EditText description=inputField(); description.setTextColor(TEXT); description.setHintTextColor(MUTED); description.setHint("Описание"); description.setTextSize(15); description.setMinLines(3); description.setGravity(Gravity.TOP); description.setPadding(dp(12),dp(10),dp(12),dp(10)); description.setBackground(shape(HEADER,6)); form.addView(description,new LinearLayout.LayoutParams(-1,dp(100))); space(form,12); Dialog dialog=panelDialog(key.equals("spells")?"Новое заклинание":"Новая особенность",form); form.addView(button("Добавить",()->{if(title.getText().toString().trim().isEmpty()||description.getText().toString().trim().isEmpty()){showInfo("Заполните поля","Введите название и описание.");return;} try{JSONObject item=new JSONObject();item.put("title",title.getText().toString().trim());item.put("description",description.getText().toString().trim());current.getJSONArray(key).put(item);save();dialog.dismiss();sheet();}catch(Exception e){showInfo("Ошибка","Не удалось сохранить запись.");}},true)); space(form,8); form.addView(button("Отмена",dialog::dismiss,false)); showDialog(dialog); }
     private TextView searchClear(EditText search,int color){TextView clear=text("×",24,color,false);clear.setGravity(Gravity.CENTER);clear.setContentDescription("Очистить поиск");clear.setVisibility(search.length()==0?View.GONE:View.VISIBLE);clear.setOnClickListener(v->search.setText(""));search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){clear.setVisibility(s.length()==0?View.GONE:View.VISIBLE);}public void afterTextChanged(android.text.Editable e){}});return clear;}
     private GuideEffects guideProjection;
     private JSONObject guideOwner;
@@ -1841,18 +2260,21 @@ public class MainActivity extends Activity {
 
     private void guideTabs() {
         LinearLayout row=new LinearLayout(this);
-        String[] names={"Классы","Расы","Правила","Черты"};
+        String[] names={"Классы","Расы","Правила","Черты","Состояния"};
+        int[] icons={R.drawable.guide_classes,R.drawable.guide_folk,R.drawable.item_scroll,R.drawable.guide_feats,R.drawable.guide_states};
         for(int i=0;i<names.length;i++){
             int tab=i;
-            TextView t=button(names[i],()->{
-                if(guideTab!=tab){rememberPage();guideTab=tab;reference(2);restorePage();}
-                else goTab(2);
-            },i==guideTab);
-            t.setSelected(i==guideTab);
-            t.setPadding(dp(3),dp(8),dp(3),dp(8));t.setSingleLine(true);t.setHorizontallyScrolling(false);t.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
-            lp.setMargins(i==0?0:dp(6),0,0,dp(10));
-            row.addView(t,lp);
+            LinearLayout tile=tabTile(names[i],icons[i],i==guideTab,false,true);
+            tile.setOnClickListener(v->{
+                if(guideTab==tab){goTab(2);return;}
+                rememberPage();
+                guideTab=tab;
+                reference(2);
+                restorePage();
+            });
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(54),i==4?1.18f:i==1?.86f:1f);
+            lp.setMargins(i==0?0:dp(4),0,0,dp(9));
+            row.addView(tile,lp);
         }
         root.addView(row,root.indexOfChild((View)body.getParent()));
     }
@@ -1873,12 +2295,14 @@ public class MainActivity extends Activity {
 
     private void guideHeading(LinearLayout parent,String title){
         TextView t=text(title.toUpperCase(new java.util.Locale("ru")),12,GOLD,true);
+        if(paper())t.setTypeface(bookFonts().folio);
         t.setPadding(0,dp(7),0,dp(8));
         parent.addView(t);
     }
 
     private void guideParagraph(LinearLayout parent,String value){
         TextView t=text(value,15,TEXT,false);
+        linkTerms(t);
         t.setLineSpacing(dp(2),1.04f);
         t.setPadding(0,dp(6),0,dp(8));
         parent.addView(t);
@@ -1886,6 +2310,11 @@ public class MainActivity extends Activity {
 
     private TextView guideFold(LinearLayout parent,String title,String hint,boolean opened,
                            java.util.function.Consumer<LinearLayout> fill){
+        return guideFold(parent,title,hint,opened,fill,0,0);
+    }
+
+    private TextView guideFold(LinearLayout parent,String title,String hint,boolean opened,
+                           java.util.function.Consumer<LinearLayout> fill,int icon,int ink){
         LinearLayout block=column();
         block.setBackground(shape(PANEL,10));
         parent.addView(block);
@@ -1895,7 +2324,9 @@ public class MainActivity extends Activity {
         row.setMinimumHeight(dp(48));
         row.setPadding(dp(13),dp(11),dp(13),dp(11));
         LinearLayout labels=column();
-        labels.addView(text(title,15,opened?GOLD:TEXT,true));
+        TextView header=text(title,icon==0?15:16,ink==0?(opened?GOLD:TEXT):ink,true);
+        if(icon!=0)itemSymbol(header,icon,ink==0?GOLD:ink,26);
+        labels.addView(header);
         TextView status=text(hint,13,MUTED,false);
         status.setPadding(0,dp(3),0,0);
         status.setVisibility(hint.isEmpty()?View.GONE:View.VISIBLE);
@@ -1905,17 +2336,17 @@ public class MainActivity extends Activity {
         arrow.setPadding(dp(10),0,0,0);
         row.addView(arrow);
         block.addView(row);
-        LinearLayout detail=column();
+        Fold detail=new Fold();
         String foldKey=(parent.getTag() instanceof String?(String)parent.getTag():pageKey())+"/"+title;
         detail.setTag(foldKey);
         detail.setPadding(dp(13),0,dp(13),dp(10));
         detail.setVisibility(View.GONE);
         block.addView(detail);
         row.setOnClickListener(v->{
-            boolean expand=detail.getVisibility()!=View.VISIBLE;
+            boolean expand=!foldedOpen(detail);
             guideFolds.put(foldKey,expand);
             if(expand&&detail.getChildCount()==0)fill.accept(detail);
-            detail.setVisibility(expand?View.VISIBLE:View.GONE);
+            unfold(detail,expand,null);
             arrow.setText(expand?"▴":"▾");
             row.setContentDescription(title+(expand?", свернуть":", раскрыть"));
         });
@@ -1980,7 +2411,7 @@ public class MainActivity extends Activity {
         int level=mine?current.optInt("level"):0;
         LinearLayout hero=card(body);
         TextView picker=text(entry.optString("name")+"   ▾",22,TEXT,true);
-        picker.setTypeface(Typeface.create("serif",Typeface.BOLD));
+        picker.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD));
         seal(hero,entry.optString("name"),PANEL,52,14,true);
         picker.setPadding(0,0,dp(54),0);
         fitLabel(picker,Math.max(dp(135),getResources().getDisplayMetrics().widthPixels-dp(128)));
@@ -2068,7 +2499,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void reference(int section){if(section==1){spellCatalog();return;}boolean rules=section==2;selectedTab=rules?2:3;start("Справочник  /  D&D 2024",rules?"Справочник":"Снаряжение",rules?"Разделы правил D&D 2024":"Оружие, доспехи и предметы");if(rules){guideTabs();if(guideTab<2){renderGuide();nav();return;}}boolean feats=rules&&guideTab==3;if(rules&&!feats&&actionData==null)actionData=readAsset("actions_ru.json");if(!rules&&equipmentData==null)equipmentData=readAsset("equipment.json");EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint(feats?"Поиск черт":rules?"Поиск правил":"Поиск снаряжения");search.setContentDescription(feats?"Поиск черт":rules?"Поиск правил":"Поиск снаряжения");search.setPadding(dp(12),dp(8),dp(12),dp(8));search.setBackground(shape(PANEL,6));search.setText(feats?featQuery:rules?rulesQuery:equipmentQuery);root.setFocusableInTouchMode(true);root.requestFocus();int scrollIndex=root.indexOfChild((View)body.getParent());LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.setMargins(0,0,0,dp(12));LinearLayout searchRow=new LinearLayout(this);searchRow.setGravity(Gravity.CENTER_VERTICAL);searchRow.setBackground(shape(PANEL,6));search.setBackgroundColor(Color.TRANSPARENT);searchRow.addView(search,new LinearLayout.LayoutParams(0,-1,1));TextView clear=searchClear(search,GOLD);searchRow.addView(clear,new LinearLayout.LayoutParams(dp(46),-1));root.addView(searchRow,scrollIndex,sp);search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(feats)featQuery=s.toString().trim();else if(rules){rulesQuery=s.toString().trim();collapsedSearchRules.clear();}else equipmentQuery=s.toString().trim();if(pendingReferenceSearch!=null)referenceHandler.removeCallbacks(pendingReferenceSearch);LinearLayout target=body;pendingReferenceSearch=()->{if(target==body&&target.isAttachedToWindow()&&selectedTab==(rules?2:3)){if(feats)renderFeats();else if(rules)renderActions();else renderEquipment();}};referenceHandler.postDelayed(pendingReferenceSearch,180);}public void afterTextChanged(android.text.Editable e){}});if(feats)renderFeats();else if(rules)renderActions();else renderEquipment();nav();}
+    private void reference(int section){if(section==4){monsterCatalog();return;}if(section==1){spellCatalog();return;}boolean rules=section==2;selectedTab=rules?2:3;start("Справочник  /  D&D 2024",rules?"Справочник":"Снаряжение",rules?"Разделы правил D&D 2024":"Оружие, доспехи и предметы");if(rules){guideTabs();if(guideTab<2){renderGuide();nav();return;}}if(!rules){equipmentTabs();if(magicGear)itemTabs();}boolean statesTab=rules&&guideTab==4,itemsTab=!rules&&magicGear;
+        boolean feats=rules&&guideTab==3;if(rules&&!feats&&actionData==null)actionData=readAsset("actions_ru.json");if(!rules&&equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);EditText search=inputField();search.setSingleLine(true);search.setTextSize(14);search.setTextColor(TEXT);search.setHintTextColor(MUTED);search.setHint(statesTab?"Поиск состояний":itemsTab?"Поиск магических предметов":feats?"Поиск черт":rules?"Поиск правил":"Поиск снаряжения");search.setContentDescription(statesTab?"Поиск состояний":itemsTab?"Поиск магических предметов":feats?"Поиск черт":rules?"Поиск правил":"Поиск снаряжения");search.setPadding(dp(12),dp(8),dp(12),dp(8));search.setBackground(shape(PANEL,6));search.setText(statesTab?stateQuery:itemsTab?itemQuery:feats?featQuery:rules?rulesQuery:equipmentQuery);root.setFocusableInTouchMode(true);root.requestFocus();int scrollIndex=root.indexOfChild((View)body.getParent());LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(46));sp.setMargins(0,0,0,dp(12));LinearLayout searchRow=new LinearLayout(this);searchRow.setGravity(Gravity.CENTER_VERTICAL);searchRow.setBackground(shape(PANEL,6));search.setBackgroundColor(Color.TRANSPARENT);searchRow.addView(search,new LinearLayout.LayoutParams(0,-1,1));TextView clear=searchClear(search,GOLD);searchRow.addView(clear,new LinearLayout.LayoutParams(dp(46),-1));root.addView(searchRow,scrollIndex,sp);search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(statesTab)stateQuery=s.toString().trim();else if(itemsTab)itemQuery=s.toString().trim();else if(feats)featQuery=s.toString().trim();else if(rules){rulesQuery=s.toString().trim();collapsedSearchRules.clear();}else{equipmentQuery=s.toString().trim();collapsedEquipmentSearch.clear();}if(pendingReferenceSearch!=null)referenceHandler.removeCallbacks(pendingReferenceSearch);LinearLayout target=body;pendingReferenceSearch=()->{pendingReferenceSearch=null;if(target==body&&target.isAttachedToWindow()&&selectedTab==(rules?2:3)){if(statesTab)renderStates();else if(itemsTab)renderMagicItems();else if(feats)renderFeats();else if(rules)renderActions();else renderEquipment();}};referenceHandler.postDelayed(pendingReferenceSearch,180);}public void afterTextChanged(android.text.Editable e){}});if(statesTab)renderStates();else if(itemsTab)renderMagicItems();else if(feats)renderFeats();else if(rules)renderActions();else renderEquipment();nav();}
     private JSONArray readAsset(String name){try(InputStream in=getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] bytes=new byte[8192];int count;while((count=in.read(bytes))!=-1)out.write(bytes,0,count);return new JSONArray(out.toString("UTF-8"));}catch(Exception e){return new JSONArray();}}
     private boolean containsQuery(String source,String query){return source.toLowerCase(java.util.Locale.ROOT).replace('ё','е').contains(query.toLowerCase(java.util.Locale.ROOT).replace('ё','е'));}
     private void renderActions(){
@@ -2080,6 +2512,7 @@ public class MainActivity extends Activity {
             if(sectionIndex>=0&&section==null)continue;
             String title=sectionIndex<0?"Действия":section.optString("name");
             JSONArray entries=sectionIndex<0?actionData:section.optJSONArray("rules");
+            if("Состояния".equals(title))entries=states();
             if(entries==null)continue;
             java.util.ArrayList<JSONObject> matches=new java.util.ArrayList<>();
             for(int i=0;i<entries.length();i++){JSONObject item=entries.optJSONObject(i);if(item!=null&&containsQuery(title+" "+item.optString("name")+" "+item.optString("description"),rulesQuery))matches.add(item);}
@@ -2090,11 +2523,11 @@ public class MainActivity extends Activity {
             TextView label=text(title,16,TEXT,true);header.addView(label,new LinearLayout.LayoutParams(0,-2,1));
             TextView count=text(String.valueOf(matches.size()),12,MUTED,false);header.addView(count);TextView arrow=text(open?"  ▴":"  ▾",20,GOLD,true);header.addView(arrow);
             body.addView(header,new LinearLayout.LayoutParams(-1,dp(52)));
-            LinearLayout content=column();body.addView(content);content.setVisibility(open?View.VISIBLE:View.GONE);
-            Runnable populate=()->{if(content.getChildCount()>0)return;for(JSONObject item:matches){space(content,8);LinearLayout box=card(content);box.addView(text(item.optString("name"),17,TEXT,true));space(box,7);TextView description=text(item.optString("description"),14,TEXT,false);description.setLineSpacing(dp(3),1f);box.addView(description);}};
+            Fold content=new Fold();body.addView(content);content.setVisibility(open?View.VISIBLE:View.GONE);
+            Runnable populate=()->{if(content.getChildCount()>0)return;for(JSONObject item:matches){space(content,8);LinearLayout box=card(content);box.addView(text(item.optString("name"),17,TEXT,true));space(box,7);TextView description=text(item.optString("description"),14,TEXT,false);linkTerms(description);description.setLineSpacing(dp(3),1f);box.addView(description);}};
             if(open)populate.run();
             header.setContentDescription(title+", "+(open?"свернуть":"развернуть"));pressAnimation(header);
-            header.setOnClickListener(v->{boolean showing=content.getVisibility()==View.VISIBLE;if(showing){content.setVisibility(View.GONE);if(rulesQuery.isEmpty())expandedRuleSections.remove(title);else collapsedSearchRules.add(title);}else{populate.run();content.setVisibility(View.VISIBLE);if(rulesQuery.isEmpty())expandedRuleSections.add(title);else collapsedSearchRules.remove(title);content.setAlpha(0f);content.animate().alpha(1f).setDuration(180).start();}arrow.setText(showing?"  ▾":"  ▴");header.setContentDescription(title+", "+(showing?"развернуть":"свернуть"));});
+            header.setOnClickListener(v->{boolean showing=foldedOpen(content);if(showing){unfold(content,false,content::removeAllViews);if(rulesQuery.isEmpty())expandedRuleSections.remove(title);else collapsedSearchRules.add(title);}else{populate.run();unfold(content,true,null);if(rulesQuery.isEmpty())expandedRuleSections.add(title);else collapsedSearchRules.remove(title);}arrow.setText(showing?"  ▾":"  ▴");header.setContentDescription(title+", "+(showing?"развернуть":"свернуть"));});
             space(body,9);
         }
         if(found==0)body.addView(text("Правил по вашему запросу не найдено.",14,MUTED,false));
@@ -2102,21 +2535,200 @@ public class MainActivity extends Activity {
     private void loadEquipmentHints(){if(equipmentHints!=null)return;try(InputStream in=getAssets().open("equipment_properties.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);equipmentHints=new JSONObject(out.toString("UTF-8"));}catch(Exception e){equipmentHints=new JSONObject();}}
     private void loadEquipmentVariants(){if(equipmentVariants!=null)return;try(InputStream in=getAssets().open("equipment_variants.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);equipmentVariants=new JSONObject(out.toString("UTF-8"));}catch(Exception e){equipmentVariants=new JSONObject();}}
     private boolean equipmentMatches(JSONObject item){String query=item.optString("name")+" "+item.optString("category")+" "+item.optString("properties")+" "+item.optString("damage");JSONArray variants=equipmentVariants.optJSONArray(item.optString("name"));if(variants!=null)for(int i=0;i<variants.length();i++){JSONObject variant=variants.optJSONObject(i);if(variant!=null)query+=" "+variant.optString("name")+" "+variant.optString("container")+" "+variant.optString("note");}return containsQuery(query,equipmentQuery);}
-    private void equipmentHint(View anchor,String title,String description){LinearLayout panel=column();panel.setPadding(dp(14),dp(12),dp(14),dp(12));panel.setBackground(shape(PANEL,8));panel.addView(text(title,14,GOLD,true));space(panel,6);ScrollView scroll=new ScrollView(this){@Override protected void onMeasure(int widthSpec,int heightSpec){int mode=View.MeasureSpec.getMode(heightSpec);int limit=dp(240);if(mode!=View.MeasureSpec.UNSPECIFIED)limit=Math.min(limit,View.MeasureSpec.getSize(heightSpec));super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};TextView content=text(description,13,TEXT,false);content.setLineSpacing(dp(2),1f);scroll.addView(content);panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));PopupWindow popup=new PopupWindow(panel,Math.min(dp(280),getResources().getDisplayMetrics().widthPixels-dp(48)),WindowManager.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(shape(PANEL,8));popup.setOutsideTouchable(true);popup.setElevation(dp(8));popup.showAsDropDown(anchor,0,dp(4));}
+    private void equipmentHint(View anchor,String title,String description){LinearLayout panel=column();panel.setPadding(dp(14),dp(12),dp(14),dp(12));panel.setBackground(shape(PANEL,8));panel.addView(text(title,14,GOLD,true));space(panel,6);ScrollView scroll=new ScrollView(this){@Override protected void onMeasure(int widthSpec,int heightSpec){int mode=View.MeasureSpec.getMode(heightSpec);int limit=dp(240);if(mode!=View.MeasureSpec.UNSPECIFIED)limit=Math.min(limit,View.MeasureSpec.getSize(heightSpec));super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));}};TextView content=text(description,13,TEXT,false);if(!java.util.Arrays.asList(ReferenceBook.CONDITIONS).contains(title))linkTerms(content);content.setLineSpacing(dp(2),1f);scroll.addView(content);panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));PopupWindow popup=new PopupWindow(panel,Math.min(dp(280),getResources().getDisplayMetrics().widthPixels-dp(48)),WindowManager.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(shape(PANEL,8));popup.setOutsideTouchable(true);popup.setElevation(dp(8));popup.showAsDropDown(anchor,0,dp(4));}
     private class PropertyFlow extends ViewGroup {private final int gap=dp(5);PropertyFlow(){super(MainActivity.this);} @Override protected void onMeasure(int widthSpec,int heightSpec){int width=MeasureSpec.getSize(widthSpec),x=0,y=0,lineHeight=0;for(int i=0;i<getChildCount();i++){View child=getChildAt(i);measureChild(child,MeasureSpec.makeMeasureSpec(width,MeasureSpec.AT_MOST),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));int w=child.getMeasuredWidth(),h=child.getMeasuredHeight();if(x>0&&x+w>width){y+=lineHeight+gap;x=0;lineHeight=0;}x+=w+gap;lineHeight=Math.max(lineHeight,h);}setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(y+lineHeight,heightSpec));} @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){int width=right-left,x=0,y=0,lineHeight=0;for(int i=0;i<getChildCount();i++){View child=getChildAt(i);int w=child.getMeasuredWidth(),h=child.getMeasuredHeight();if(x>0&&x+w>width){y+=lineHeight+gap;x=0;lineHeight=0;}child.layout(x,y,x+w,y+h);x+=w+gap;lineHeight=Math.max(lineHeight,h);}} }
     private void addEquipmentProperty(PropertyFlow row,String label,String key){String description=equipmentHints.optString(key);TextView chip=text(label+(description.isEmpty()?"":"  ⓘ"),13,description.isEmpty()?MUTED:GOLD,false);chip.setGravity(Gravity.CENTER_VERTICAL);chip.setPadding(dp(8),dp(6),dp(8),dp(6));chip.setMinHeight(dp(40));chip.setBackground(shape(HEADER,5));row.addView(chip,new ViewGroup.LayoutParams(-2,-2));if(!description.isEmpty()){chip.setContentDescription(label+" — описание свойства");pressAnimation(chip);chip.setOnClickListener(v->equipmentHint(chip,key,description));}}
     private void showEquipment(JSONObject item,View anchor){equipmentHint(anchor,item.optString("name"),item.optString("description"));}
     private void equipmentHeader(LinearLayout table,boolean weapon){LinearLayout row=new LinearLayout(this);row.setPadding(dp(10),dp(7),dp(10),dp(7));row.setBackground(shape(HEADER,0));row.addView(text("НАЗВАНИЕ",10,GOLD,true),new LinearLayout.LayoutParams(0,-2,weapon?1.55f:2f));if(weapon){TextView damage=text("УРОН",10,GOLD,true);damage.setGravity(Gravity.CENTER);row.addView(damage,new LinearLayout.LayoutParams(0,-2,1.25f));}TextView price=text("ЦЕНА",10,GOLD,true);price.setGravity(Gravity.CENTER);row.addView(price,new LinearLayout.LayoutParams(0,-2,.65f));TextView weight=text("ВЕС",10,GOLD,true);weight.setGravity(Gravity.RIGHT);row.addView(weight,new LinearLayout.LayoutParams(0,-2,.95f));table.addView(row);}
-    private LinearLayout equipmentVariantTable(JSONArray variants){LinearLayout table=column();table.setPadding(dp(6),dp(4),dp(6),dp(4));table.setBackground(shape(HEADER,6));LinearLayout heading=new LinearLayout(this);heading.setPadding(dp(6),dp(4),dp(6),dp(4));heading.addView(text("ВАРИАНТ",10,GOLD,true),new LinearLayout.LayoutParams(0,-2,2f));TextView priceLabel=text("ЦЕНА",10,GOLD,true);priceLabel.setGravity(Gravity.CENTER);heading.addView(priceLabel,new LinearLayout.LayoutParams(0,-2,.65f));TextView weightLabel=text("ВЕС",10,GOLD,true);weightLabel.setGravity(Gravity.RIGHT);heading.addView(weightLabel,new LinearLayout.LayoutParams(0,-2,.95f));table.addView(heading);for(int i=0;i<variants.length();i++){JSONObject item=variants.optJSONObject(i);if(item==null)continue;LinearLayout cell=column();cell.setPadding(dp(6),dp(7),dp(6),dp(7));LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.addView(text(item.optString("name"),13,TEXT,true),new LinearLayout.LayoutParams(0,-2,2f));TextView price=text(item.optString("price"),12,TEXT,true);price.setGravity(Gravity.CENTER);price.setSingleLine(true);price.setHorizontallyScrolling(false);price.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);line.addView(price,new LinearLayout.LayoutParams(0,-2,.65f));TextView weight=text(item.optString("weight"),12,MUTED,false);weight.setGravity(Gravity.RIGHT);weight.setSingleLine(true);weight.setHorizontallyScrolling(false);weight.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);line.addView(weight,new LinearLayout.LayoutParams(0,-2,.95f));cell.addView(line);String info=item.optString("note");if(item.has("quantity"))info=item.optString("quantity")+"  ·  Контейнер: "+item.optString("container");if(!info.isEmpty()){space(cell,4);cell.addView(text(info,12,MUTED,false));}table.addView(cell);View divider=new View(this);divider.setBackgroundColor(LINE);table.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}return table;}
-    private void equipmentRow(LinearLayout table,JSONObject item){boolean weapon=item.has("damage"),armor=item.has("armor"),hasDescription=!item.optString("description").isEmpty();String itemName=item.optString("name");JSONArray variants=equipmentVariants.optJSONArray(itemName);boolean hasVariants=variants!=null&&variants.length()>0;LinearLayout box=column();box.setPadding(dp(10),dp(9),dp(10),dp(9));box.setBackground(shape(PANEL,0));LinearLayout first=new LinearLayout(this);first.setGravity(Gravity.CENTER_VERTICAL);box.addView(first);LinearLayout nameCell=new LinearLayout(this);nameCell.setGravity(Gravity.CENTER_VERTICAL);first.addView(nameCell,new LinearLayout.LayoutParams(0,-2,weapon?1.55f:2f));TextView name=text(itemName+(hasDescription?"  ⓘ":""),14,hasDescription?GOLD:TEXT,true);if(hasVariants){int max=Math.max(dp(60),(int)((getResources().getDisplayMetrics().widthPixels-dp(56))*2f/3.6f)-dp(36));name.setMaxWidth(max);nameCell.addView(name,new LinearLayout.LayoutParams(-2,-2));}else{nameCell.addView(name,new LinearLayout.LayoutParams(0,-2,1));}if(hasDescription){name.setContentDescription(itemName+" — описание");name.setOnClickListener(v->showEquipment(item,name));}TextView arrow=null;if(hasVariants){arrow=text(expandedEquipment.contains(itemName)?"▴":"▾",20,GOLD,true);arrow.setGravity(Gravity.CENTER);arrow.setMinHeight(dp(40));arrow.setContentDescription((expandedEquipment.contains(itemName)?"Скрыть варианты: ":"Показать варианты: ")+itemName);pressAnimation(arrow);nameCell.addView(arrow,new LinearLayout.LayoutParams(dp(36),dp(40)));}if(weapon){String rawDamage=item.optString("damage");
+    private LinearLayout equipmentVariantTable(JSONArray variants){LinearLayout table=column();table.setPadding(dp(6),dp(4),dp(6),dp(4));table.setBackground(shape(HEADER,6));LinearLayout heading=new LinearLayout(this);heading.setPadding(dp(6),dp(4),dp(6),dp(4));heading.addView(text("ВАРИАНТ",10,GOLD,true),new LinearLayout.LayoutParams(0,-2,2f));TextView priceLabel=text("ЦЕНА",10,GOLD,true);priceLabel.setGravity(Gravity.CENTER);heading.addView(priceLabel,new LinearLayout.LayoutParams(0,-2,.65f));TextView weightLabel=text("ВЕС",10,GOLD,true);weightLabel.setGravity(Gravity.RIGHT);heading.addView(weightLabel,new LinearLayout.LayoutParams(0,-2,.95f));table.addView(heading);for(int i=0;i<variants.length();i++){JSONObject item=variants.optJSONObject(i);if(item==null)continue;LinearLayout cell=column();cell.setPadding(dp(6),dp(7),dp(6),dp(7));LinearLayout line=new LinearLayout(this);line.setGravity(Gravity.CENTER_VERTICAL);line.addView(text(item.optString("name"),13,TEXT,true),new LinearLayout.LayoutParams(0,-2,2f));TextView price=text(item.optString("price"),12,TEXT,true);price.setGravity(Gravity.CENTER);price.setSingleLine(true);price.setHorizontallyScrolling(false);price.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);line.addView(price,new LinearLayout.LayoutParams(0,-2,.65f));TextView weight=text(item.optString("weight"),12,MUTED,false);weight.setGravity(Gravity.RIGHT);weight.setSingleLine(true);weight.setHorizontallyScrolling(false);weight.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);line.addView(weight,new LinearLayout.LayoutParams(0,-2,.95f));cell.addView(line);String info=item.optString("note");if(item.has("quantity"))info=item.optString("quantity")+"  ·  Контейнер: "+item.optString("container");if(!info.isEmpty()){space(cell,4);cell.addView(text(info,12,MUTED,false));}if(current!=null){
+            ((TextView)line.getChildAt(0)).setText(item.optString("name")+"  ⓘ");
+            ((TextView)line.getChildAt(0)).setTextColor(GOLD);
+            cell.setMinimumHeight(dp(44));
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.setOnClickListener(v->bookDetail(item,"Снаряжение"));
+        }
+        table.addView(cell);View divider=new View(this);divider.setBackgroundColor(LINE);table.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}return table;}
+    private void equipmentRow(LinearLayout table,JSONObject item){boolean weapon=item.has("damage"),armor=item.has("armor"),hasDescription=!item.optString("description").isEmpty()||(current!=null&&!equipmentVariants.has(item.optString("name")));String itemName=item.optString("name");JSONArray variants=equipmentVariants.optJSONArray(itemName);boolean hasVariants=variants!=null&&variants.length()>0;LinearLayout box=column();box.setPadding(dp(10),dp(9),dp(10),dp(9));box.setBackground(shape(PANEL,0));LinearLayout first=new LinearLayout(this);first.setGravity(Gravity.CENTER_VERTICAL);box.addView(first);LinearLayout nameCell=new LinearLayout(this);nameCell.setGravity(Gravity.CENTER_VERTICAL);first.addView(nameCell,new LinearLayout.LayoutParams(0,-2,weapon?1.55f:2f));TextView name=text(itemName+(hasDescription?"  ⓘ":""),14,hasDescription?GOLD:TEXT,true);if(hasVariants){int max=Math.max(dp(60),(int)((getResources().getDisplayMetrics().widthPixels-dp(56))*2f/3.6f)-dp(36));name.setMaxWidth(max);nameCell.addView(name,new LinearLayout.LayoutParams(-2,-2));}else{nameCell.addView(name,new LinearLayout.LayoutParams(0,-2,1));}if(hasDescription){name.setContentDescription(itemName+" — описание");name.setMinHeight(dp(40));name.setGravity(Gravity.CENTER_VERTICAL);name.setOnClickListener(v->{if(current!=null&&!hasVariants)bookDetail(item,item.optString("category"));else showEquipment(item,name);});}TextView arrow=null;if(hasVariants){arrow=text(expandedEquipment.contains(itemName)?"▴":"▾",20,GOLD,true);arrow.setGravity(Gravity.CENTER);arrow.setMinHeight(dp(40));arrow.setContentDescription((expandedEquipment.contains(itemName)?"Скрыть варианты: ":"Показать варианты: ")+itemName);pressAnimation(arrow);nameCell.addView(arrow,new LinearLayout.LayoutParams(dp(36),dp(40)));}if(weapon){String rawDamage=item.optString("damage");
         String compact=rawDamage.replace("Дробящий","дроб.").replace("Колющий","кол.").replace("Рубящий","руб.");
         TextView damage=text(getResources().getConfiguration().screenWidthDp<365?compact:rawDamage,12,TEXT,false);
-        damage.setContentDescription(rawDamage);damage.setGravity(Gravity.CENTER);damage.setSingleLine(true);damage.setHorizontallyScrolling(false);damage.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);first.addView(damage,new LinearLayout.LayoutParams(0,-2,1.25f));}TextView price=text(hasVariants?"—":item.optString("price"),12,TEXT,true);price.setGravity(Gravity.CENTER);price.setSingleLine(true);price.setHorizontallyScrolling(false);price.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);first.addView(price,new LinearLayout.LayoutParams(0,-2,.65f));TextView weight=text(hasVariants?"—":item.optString("weight")+" ⓘ",12,hasVariants?MUTED:GOLD,false);weight.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);weight.setSingleLine(true);weight.setHorizontallyScrolling(false);weight.setMinHeight(dp(40));weight.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);if(!hasVariants){weight.setContentDescription("Вес: "+item.optString("weight")+" — описание свойства");weight.setOnClickListener(v->equipmentHint(weight,"Вес",equipmentHints.optString("Вес")));}first.addView(weight,new LinearLayout.LayoutParams(0,-2,.95f));PropertyFlow details=new PropertyFlow();if(weapon){String properties=item.optString("properties");if(!properties.equals("—"))for(String part:properties.split(",\\s*(?![^()]*\\))")){String label=part.trim();String key=label.replaceFirst("\\s*\\(.*","").trim();addEquipmentProperty(details,label,key);}String mastery=item.optString("mastery");if(!mastery.isEmpty())addEquipmentProperty(details,"Искусность: "+mastery,mastery);}if(armor){addEquipmentProperty(details,"КЗ: "+item.optString("armor"),"КЗ");if(!item.optString("strength").equals("—"))addEquipmentProperty(details,item.optString("strength"),"Сила");if(!item.optString("stealth").equals("—"))addEquipmentProperty(details,"Скрытность: "+item.optString("stealth"),"Скрытность");}if(details.getChildCount()>0){space(box,6);box.addView(details,new LinearLayout.LayoutParams(-1,-2));}if(hasVariants){LinearLayout subtable=equipmentVariantTable(variants);LinearLayout container=column();space(container,8);container.addView(subtable);container.setVisibility(expandedEquipment.contains(itemName)?View.VISIBLE:View.GONE);box.addView(container);TextView toggle=arrow;toggle.setOnClickListener(v->{boolean expand=!expandedEquipment.contains(itemName);if(expand)expandedEquipment.add(itemName);else expandedEquipment.remove(itemName);toggle.setText(expand?"▴":"▾");toggle.setContentDescription((expand?"Скрыть варианты: ":"Показать варианты: ")+itemName);container.setVisibility(expand?View.VISIBLE:View.GONE);if(expand){container.setAlpha(0f);container.animate().alpha(1f).setDuration(180).start();}});}table.addView(box);View divider=new View(this);divider.setBackgroundColor(LINE);table.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
-    private void renderEquipment(){body.removeAllViews();filterScrolls.clear();loadEquipmentHints();loadEquipmentVariants();visibleEquipment.clear();equipmentDrawn=0;lastEquipmentCategory="";equipmentTable=null;for(int i=0;i<equipmentData.length();i++){JSONObject item=equipmentData.optJSONObject(i);if(item!=null&&equipmentMatches(item))visibleEquipment.add(item);}if(visibleEquipment.isEmpty()){body.addView(text("Предметов по вашему запросу не найдено.",14,MUTED,false));return;}appendEquipment();ScrollView scroll=(ScrollView)body.getParent();scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(y+scroll.getHeight()>=body.getHeight()-dp(400))appendEquipment();});}
+        damage.setContentDescription(rawDamage);damage.setGravity(Gravity.CENTER);damage.setSingleLine(true);damage.setHorizontallyScrolling(false);damage.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);first.addView(damage,new LinearLayout.LayoutParams(0,-2,1.25f));}TextView price=text(hasVariants?"—":item.optString("price"),12,TEXT,true);price.setGravity(Gravity.CENTER);price.setSingleLine(true);price.setHorizontallyScrolling(false);price.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);first.addView(price,new LinearLayout.LayoutParams(0,-2,.65f));TextView weight=text(hasVariants?"—":item.optString("weight")+" ⓘ",12,hasVariants?MUTED:GOLD,false);weight.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);weight.setSingleLine(true);weight.setHorizontallyScrolling(false);weight.setMinHeight(dp(40));weight.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);if(!hasVariants){weight.setContentDescription("Вес: "+item.optString("weight")+" — описание свойства");weight.setOnClickListener(v->equipmentHint(weight,"Вес",equipmentHints.optString("Вес")));}first.addView(weight,new LinearLayout.LayoutParams(0,-2,.95f));PropertyFlow details=new PropertyFlow();if(weapon){String properties=item.optString("properties");if(!properties.equals("—"))for(String part:properties.split(",\\s*(?![^()]*\\))")){String label=part.trim();String key=label.replaceFirst("\\s*\\(.*","").trim();addEquipmentProperty(details,label,key);}String mastery=item.optString("mastery");if(!mastery.isEmpty())addEquipmentProperty(details,"Искусность: "+mastery,mastery);}if(armor){addEquipmentProperty(details,"КЗ: "+item.optString("armor"),"КЗ");if(!item.optString("strength").equals("—"))addEquipmentProperty(details,item.optString("strength"),"Сила");if(!item.optString("stealth").equals("—"))addEquipmentProperty(details,"Скрытность: "+item.optString("stealth"),"Скрытность");}if(details.getChildCount()>0){space(box,6);box.addView(details,new LinearLayout.LayoutParams(-1,-2));}if(hasVariants){LinearLayout subtable=equipmentVariantTable(variants);Fold container=new Fold();space(container,8);container.addView(subtable);container.setVisibility(expandedEquipment.contains(itemName)?View.VISIBLE:View.GONE);box.addView(container);TextView toggle=arrow;toggle.setOnClickListener(v->{boolean expand=!expandedEquipment.contains(itemName);if(expand)expandedEquipment.add(itemName);else expandedEquipment.remove(itemName);toggle.setText(expand?"▴":"▾");toggle.setContentDescription((expand?"Скрыть варианты: ":"Показать варианты: ")+itemName);unfold(container,expand,null);});}table.addView(box);View divider=new View(this);divider.setBackgroundColor(LINE);table.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));}
+    private void renderEquipment(){
+        body.removeAllViews();
+        filterScrolls.clear();
+        loadEquipmentHints();
+        loadEquipmentVariants();
+        clearEquipmentPage();
+        java.util.Map<String,java.util.List<JSONObject>> groups=new java.util.LinkedHashMap<>();
+        for(int i=0;i<equipmentData.length();i++){
+            JSONObject item=equipmentData.optJSONObject(i);
+            if(item!=null&&equipmentMatches(item))
+                groups.computeIfAbsent(item.optString("category"),key->new java.util.ArrayList<>()).add(item);
+        }
+        ScrollView scroll=(ScrollView)body.getParent();
+        scroll.scrollTo(0,0);
+        if(groups.isEmpty()){
+            body.addView(text("Предметов по вашему запросу не найдено.",14,MUTED,false));
+            return;
+        }
+        // Keep the large general equipment section last for incremental loading.
+        if(groups.containsKey("Свои предметы")&&groups.containsKey("Снаряжение")){
+            java.util.List<JSONObject> general=groups.remove("Снаряжение");
+            groups.put("Снаряжение",general);
+        }
+        int remaining=groups.size();
+        for(java.util.Map.Entry<String,java.util.List<JSONObject>> group:groups.entrySet())
+            equipmentSection(group.getKey(),group.getValue(),--remaining==0);
+        scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
+            if(y+scroll.getHeight()>=body.getHeight()-dp(400))appendEquipment();
+        });
+    }
+
+    private void clearEquipmentPage(){
+        visibleEquipment.clear();
+        equipmentDrawn=0;
+        equipmentTable=null;
+    }
+
+    private final class Fold extends LinearLayout {
+        android.animation.ValueAnimator animation;
+        boolean opening;
+        Fold(){super(MainActivity.this);setOrientation(VERTICAL);}
+        @Override protected void onMeasure(int width,int height){
+            if(animation==null){super.onMeasure(width,height);return;}
+            // Keep each row at its natural height while the container reveals it.
+            super.onMeasure(width,MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+            setMeasuredDimension(getMeasuredWidth(),MeasureSpec.getSize(height));
+        }
+    }
+
+    private boolean foldedOpen(Fold view){
+        return view.animation!=null?view.opening:view.getVisibility()==View.VISIBLE;
+    }
+
+    private void unfold(Fold view,boolean open,Runnable onHidden){
+        android.animation.ValueAnimator old=view.animation;
+        if(old!=null){
+            old.removeAllListeners();
+            old.cancel();
+            view.animation=null;
+        }
+        View parent=(View)view.getParent();
+        int width=parent.getWidth()-parent.getPaddingLeft()-parent.getPaddingRight();
+        int from=view.getVisibility()==View.GONE?0:view.getHeight();
+        float alpha=from==0?0:view.getAlpha();
+        Runnable finish=()->{
+            view.animation=null;
+            view.getLayoutParams().height=-2;
+            view.setAlpha(1f);
+            view.setVisibility(open?View.VISIBLE:View.GONE);
+            view.requestLayout();
+            if(!open&&onHidden!=null)onHidden.run();
+        };
+        if(width<=0||!parent.isLaidOut()||!android.animation.ValueAnimator.areAnimatorsEnabled()){
+            finish.run();
+            return;
+        }
+        view.opening=open;
+        view.setVisibility(View.VISIBLE);
+        view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                     View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        int to=open?view.getMeasuredHeight():0;
+        view.getLayoutParams().height=from;
+        view.setAlpha(alpha);
+        android.animation.ValueAnimator motion=android.animation.ValueAnimator.ofFloat(0f,1f);
+        motion.setDuration(open?235:195);
+        motion.setInterpolator(new android.view.animation.PathInterpolator(.25f,.05f,.25f,1f));
+        motion.addUpdateListener(a->{
+            float f=(float)a.getAnimatedValue();
+            view.getLayoutParams().height=Math.round(from+(to-from)*f);
+            view.setAlpha(alpha+((open?1f:0f)-alpha)*f);
+            view.requestLayout();
+        });
+        motion.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator a){finish.run();}
+        });
+        view.animation=motion;
+        motion.start();
+    }
+
+    private int equipmentIcon(String title){
+        switch(title){
+            case "Простое рукопашное оружие":return R.drawable.gear_blade;
+            case "Простое дальнобойное оружие":return R.drawable.gear_bow;
+            case "Воинское рукопашное оружие":return R.drawable.ic_nav_arms;
+            case "Воинское дальнобойное оружие":return R.drawable.gear_crossbow;
+            case "Лёгкий доспех":return R.drawable.gear_light;
+            case "Средний доспех":return R.drawable.item_armor;
+            case "Тяжёлый доспех":return R.drawable.gear_heavy;
+            case "Щит":return R.drawable.gear_shield;
+            default:return R.drawable.ic_nav_pack;
+        }
+    }
+
+    private void equipmentSection(String title,java.util.List<JSONObject> items,boolean last){
+        boolean searching=!equipmentQuery.isEmpty();
+        LinearLayout row=new LinearLayout(this);
+        Fold table=new Fold();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(13),dp(10),dp(10),dp(10));
+        row.setMinimumHeight(dp(50));
+        TextView label=text(title,15,TEXT,true);
+        itemSymbol(label,equipmentIcon(title),GOLD,23);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        TextView count=text(String.valueOf(items.size()),12,MUTED,false);
+        count.setPadding(dp(6),0,dp(6),0);
+        row.addView(count);
+        TextView arrow=text("▾",20,GOLD,true);
+        arrow.setGravity(Gravity.CENTER);
+        row.addView(arrow,new LinearLayout.LayoutParams(dp(23),-2));
+        body.addView(row);
+        body.addView(table);
+        space(body,8);
+        java.util.function.Consumer<Boolean> display=open->{
+            row.setBackground(shape(open?HEADER:PANEL,8));
+            label.setTextColor(open?GOLD:TEXT);
+            arrow.setText(open?"▴":"▾");
+            row.setContentDescription(title+", "+items.size()+(open?", свернуть":", раскрыть"));
+            if(!open){
+                unfold(table,false,()->{
+                    if(table==equipmentTable)clearEquipmentPage();
+                    table.removeAllViews();
+                });
+                return;
+            }
+            if(table.getChildCount()>0){unfold(table,true,null);return;}
+            space(table,5);
+            equipmentHeader(table,items.get(0).has("damage"));
+            // Only the final section can grow without moving later headers.
+            if(last&&items.size()>20){
+                equipmentTable=table;
+                visibleEquipment.addAll(items);
+                appendEquipment();
+            }else for(JSONObject item:items)equipmentRow(table,item);
+            unfold(table,true,null);
+        };
+        display.accept(searching?!collapsedEquipmentSearch.contains(title):openEquipmentSections.contains(title));
+        row.setOnClickListener(v->{
+            boolean expand=!foldedOpen(table);
+            if(searching){
+                if(expand)collapsedEquipmentSearch.remove(title);else collapsedEquipmentSearch.add(title);
+            }else{
+                if(expand)openEquipmentSections.add(title);else openEquipmentSections.remove(title);
+            }
+            display.accept(expand);
+        });
+    }
     private void restoreEquipmentScroll(ScrollView scroll,int y){if(selectedTab==3)((ThemedScrollView)scroll).restorePosition(y);}
-    private void appendEquipment(){int end=Math.min(equipmentDrawn+20,visibleEquipment.size());while(equipmentDrawn<end){JSONObject item=visibleEquipment.get(equipmentDrawn++);String category=item.optString("category");if(!category.equals(lastEquipmentCategory)){if(!lastEquipmentCategory.isEmpty())space(body,18);body.addView(text(category.toUpperCase(),12,GOLD,true));space(body,8);equipmentTable=column();body.addView(equipmentTable);equipmentHeader(equipmentTable,item.has("damage"));lastEquipmentCategory=category;}equipmentRow(equipmentTable,item);}}
+    private void appendEquipment(){
+        int end=Math.min(equipmentDrawn+20,visibleEquipment.size());
+        while(equipmentDrawn<end){
+            JSONObject row=visibleEquipment.get(equipmentDrawn++);
+            if(magicGear)magicRow(equipmentTable,row);else equipmentRow(equipmentTable,row);
+        }
+    }
     private JSONObject findSpell(String name){for(int i=0;i<spellData.length();i++){JSONObject spell=spellData.optJSONObject(i);if(spell!=null&&spell.optString("name").equalsIgnoreCase(name))return spell;}return null;}
-    private void loadSpells(){ if(spellData!=null)return; try(InputStream in=getAssets().open("spells_ru.json"); ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);spellData=new JSONArray(out.toString("UTF-8"));}catch(Exception e){spellData=new JSONArray();} }
+    private void loadSpells(){ if(spellData!=null)return; try(InputStream in=getAssets().open("spells_ru.json"); ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);spellData=includeCustom(new JSONArray(out.toString("UTF-8")),0);}catch(Exception e){spellData=new JSONArray();} }
     private String schoolName(String key){for(int i=1;i<schoolKeys.length;i++)if(schoolKeys[i].equals(key))return schoolFilters[i];return key;}
     private void defaultClassFilter(){String id=current==null?"guest":current.optString("id","guest");if(id.equals(filterCharacterId))return;filterCharacterId=id;selectedClasses.clear();selectedLevels.clear();selectedSchools.clear();selectedSubclasses.clear();if(current!=null)for(int i=1;i<classFilters.length;i++)if(classFilters[i].equals(current.optString("class"))){selectedClasses.add(i);break;}}
     private void multiFilter(LinearLayout parent,String label,String[] values,int[] ids,java.util.Set<Integer> selected,Runnable afterApply){parent.addView(text(label,12,GOLD,true));space(parent,6);String caption=selected.isEmpty()?values[0]:selected.size()==1?multiName(values,ids,selected.iterator().next()):"Выбрано: "+selected.size();TextView header=button(caption+"  ▾",()->openMultiFilter(label,values,ids,selected,afterApply),false);header.setGravity(Gravity.CENTER_VERTICAL);if(selected.size()==1&&(values==classFilters||values==schoolFilters))sealOption(header,values==schoolFilters?schoolKeys[selected.iterator().next()]:caption,false);parent.addView(header);space(parent,12);}
@@ -2125,19 +2737,1206 @@ public class MainActivity extends Activity {
     private void openMultiFilter(String title,String[] values,int[] ids,java.util.Set<Integer> selected,Runnable afterApply){java.util.LinkedHashSet<Integer> draft=new java.util.LinkedHashSet<>(selected);LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(values.length*46),dp(350))));Dialog dialog=panelDialog(title,content);Runnable[] render=new Runnable[1];render[0]=()->{int y=scroll.getScrollY();options.removeAllViews();for(int i=0;i<values.length;i++){final int index=i;boolean checked=i==0?draft.isEmpty():draft.contains(ids[i]);TextView option=text(values[i],14,checked?TEXT:MUTED,checked);option.setPadding(dp(12),dp(11),dp(12),dp(11));option.setBackground(shape(checked?PRIMARY:PANEL,6));option.setSelected(checked);sealOption(option,values==schoolFilters?schoolKeys[i]:values[i],checked);options.addView(option);space(options,4);option.setOnClickListener(v->{if(index==0)draft.clear();else if(!draft.add(ids[index]))draft.remove(ids[index]);render[0].run();});}scroll.post(()->scroll.scrollTo(0,y));};render[0].run();space(content,12);content.addView(button("Применить",()->{selected.clear();selected.addAll(draft);dialog.dismiss();afterApply.run();refreshCatalog();},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private int compareSpell(JSONObject a,JSONObject b,int field){if(field==1)return Integer.compare(a.optInt("level"),b.optInt("level"));if(field==2)return schoolName(a.optString("school")).compareToIgnoreCase(schoolName(b.optString("school")));return a.optString("name").compareToIgnoreCase(b.optString("name"));}
     private void sortOptions(LinearLayout parent,String label,String[] values,int selected,java.util.function.IntConsumer change){parent.addView(text(label,12,GOLD,true));space(parent,5);for(int i=0;i<values.length;i++){final int n=i;TextView row=text((i==selected?"●  ":"○  ")+values[i],14,i==selected?TEXT:MUTED,i==selected);row.setPadding(dp(8),dp(7),dp(8),dp(7));parent.addView(row);row.setOnClickListener(v->change.accept(n));}space(parent,8);}
-    private void sortPopup(){LinearLayout content=column();Dialog dialog=panelDialog("Сортировка",content);int[] choices={sortBy,groupBy};Runnable[] render=new Runnable[1];render[0]=()->{content.removeAllViews();sortOptions(content,"СОРТИРОВАТЬ",sortFilters,choices[0],n->{choices[0]=n;render[0].run();});sortOptions(content,"ГРУППИРОВАТЬ",groupFilters,choices[1],n->{choices[1]=n;render[0].run();});content.addView(button("Применить",()->{sortBy=choices[0];groupBy=choices[1];dialog.dismiss();refreshCatalog();},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));};render[0].run();showDialog(dialog);View panel=dialog.getWindow().getDecorView();panel.setAlpha(0f);panel.setTranslationY(dp(20));panel.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
-    private void confirmFilterReset(){LinearLayout content=column();content.addView(text("Сбросить выбранные класс, подкласс, уровень и школу?",14,TEXT,false));space(content,16);Dialog dialog=panelDialog("Сбросить фильтры?",content);content.addView(button("Сбросить",()->{selectedClasses.clear();selectedLevels.clear();selectedSchools.clear();selectedSubclasses.clear();dialog.dismiss();refreshCatalog();},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
-    private void quickFilters(){LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout filters=column();scroll.addView(filters);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(340)));Dialog dialog=panelDialog("Фильтры заклинаний",content);Runnable[] render=new Runnable[1];render[0]=()->{filters.removeAllViews();multiFilter(filters,"КЛАСС",classFilters,sequentialIds(classFilters.length),selectedClasses,()->{selectedSubclasses.removeIf(n->n==5?!selectedClasses.contains(3):!selectedClasses.contains(4));render[0].run();});if(selectedClasses.contains(3)||selectedClasses.contains(4)){java.util.ArrayList<String> names=new java.util.ArrayList<>();java.util.ArrayList<Integer> keys=new java.util.ArrayList<>();names.add("Все подклассы");keys.add(0);if(selectedClasses.contains(4))for(int i=1;i<paladinSubclasses.length;i++){names.add(paladinSubclasses[i]);keys.add(i);}if(selectedClasses.contains(3)){names.add("Круг луны");keys.add(5);}int[] ids=new int[keys.size()];for(int i=0;i<ids.length;i++)ids[i]=keys.get(i);multiFilter(filters,"ПОДКЛАСС",names.toArray(new String[0]),ids,selectedSubclasses,()->render[0].run());filters.addView(text("Другие подклассы пока не добавлены",12,MUTED,false));space(filters,10);}else if(!selectedClasses.isEmpty()){filters.addView(text("Заклинания подклассов этих классов пока не добавлены",12,MUTED,false));space(filters,10);}multiFilter(filters,"УРОВЕНЬ",levelFilters,sequentialIds(levelFilters.length),selectedLevels,()->render[0].run());multiFilter(filters,"ШКОЛА",schoolFilters,sequentialIds(schoolFilters.length),selectedSchools,()->render[0].run());};render[0].run();space(content,10);content.addView(button("Готово",dialog::dismiss,true));showDialog(dialog);}
+    private void sortPopup(){LinearLayout content=column();Dialog dialog=panelDialog("Сортировка",content);boolean monsters=selectedTab==4,items=selectedTab==3&&magicGear;int[] choices=items?new int[]{gear.sort,gear.group}:monsters?new int[]{beasts.sort,beasts.group}:new int[]{sortBy,groupBy};Runnable[] render=new Runnable[1];render[0]=()->{content.removeAllViews();sortOptions(content,"СОРТИРОВАТЬ",items?MagicGear.SORT:monsters?Bestiary.SORT:sortFilters,choices[0],n->{choices[0]=n;render[0].run();});sortOptions(content,"ГРУППИРОВАТЬ",items?MagicGear.GROUP:monsters?Bestiary.GROUP:groupFilters,choices[1],n->{choices[1]=n;render[0].run();});content.addView(button("Применить",()->{if(items){gear.sort=choices[0];gear.group=choices[1];dialog.dismiss();renderMagicItems();return;}if(monsters){beasts.sort=choices[0];beasts.group=choices[1];}else{sortBy=choices[0];groupBy=choices[1];}dialog.dismiss();refreshCatalog();},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));};render[0].run();showDialog(dialog);View panel=dialog.getWindow().getDecorView();panel.setAlpha(0f);panel.setTranslationY(dp(20));panel.animate().alpha(1f).translationY(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
+    private void confirmFilterReset(){LinearLayout content=column();content.addView(text(selectedTab==4?"Сбросить все фильтры бестиария?":"Сбросить выбранные класс, подкласс, уровень и школу?",14,TEXT,false));space(content,16);Dialog dialog=panelDialog("Сбросить фильтры?",content);content.addView(button("Сбросить",()->{if(selectedTab==4){for(java.util.Set<Integer> filter:beasts.filters)filter.clear();}else{selectedClasses.clear();selectedLevels.clear();selectedSchools.clear();selectedSubclasses.clear();}dialog.dismiss();refreshCatalog();},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
+    private void quickFilters(){LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout filters=column();scroll.addView(filters);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(340)));Dialog dialog=panelDialog(selectedTab==4?"Фильтры бестиария":"Фильтры заклинаний",content);Runnable[] render=new Runnable[1];render[0]=()->{filters.removeAllViews();if(selectedTab==4){monsterFilters(filters,()->render[0].run());return;}multiFilter(filters,"КЛАСС",classFilters,sequentialIds(classFilters.length),selectedClasses,()->{selectedSubclasses.removeIf(n->n==5?!selectedClasses.contains(3):!selectedClasses.contains(4));render[0].run();});if(selectedClasses.contains(3)||selectedClasses.contains(4)){java.util.ArrayList<String> names=new java.util.ArrayList<>();java.util.ArrayList<Integer> keys=new java.util.ArrayList<>();names.add("Все подклассы");keys.add(0);if(selectedClasses.contains(4))for(int i=1;i<paladinSubclasses.length;i++){names.add(paladinSubclasses[i]);keys.add(i);}if(selectedClasses.contains(3)){names.add("Круг луны");keys.add(5);}int[] ids=new int[keys.size()];for(int i=0;i<ids.length;i++)ids[i]=keys.get(i);multiFilter(filters,"ПОДКЛАСС",names.toArray(new String[0]),ids,selectedSubclasses,()->render[0].run());filters.addView(text("Другие подклассы пока не добавлены",12,MUTED,false));space(filters,10);}else if(!selectedClasses.isEmpty()){filters.addView(text("Заклинания подклассов этих классов пока не добавлены",12,MUTED,false));space(filters,10);}multiFilter(filters,"УРОВЕНЬ",levelFilters,sequentialIds(levelFilters.length),selectedLevels,()->render[0].run());multiFilter(filters,"ШКОЛА",schoolFilters,sequentialIds(schoolFilters.length),selectedSchools,()->render[0].run());};render[0].run();space(content,10);content.addView(button("Готово",dialog::dismiss,true));showDialog(dialog);}
     private void filterActions(){LinearLayout row=new LinearLayout(this);TextView reset=button("Сбросить фильтры",this::confirmFilterReset,false);row.addView(reset,new LinearLayout.LayoutParams(0,-1,1));ImageView sort=new ImageView(this);sort.setImageResource(ru.tavern.dnd.R.drawable.ic_sort);sort.setScaleType(ImageView.ScaleType.CENTER);sort.setColorFilter(GOLD);sort.setBackground(shape(PANEL,6));sort.setContentDescription("Сортировка и группировка");pressAnimation(sort);sort.setOnClickListener(v->sortPopup());LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(54),-1);p.setMargins(dp(8),0,0,0);row.addView(sort,p);body.addView(row,new LinearLayout.LayoutParams(-1,dp(50)));}
     private boolean matchesSpell(JSONObject s){if(!selectedLevels.isEmpty()&&!selectedLevels.contains(s.optInt("level",-1)+1))return false;if(!selectedSchools.isEmpty()){boolean found=false;for(int school:selectedSchools)if(schoolKeys[school].equals(s.optString("school")))found=true;if(!found)return false;}if(!selectedSubclasses.isEmpty()){for(int sub:selectedSubclasses){String[] available=sub==5?moonSpells:paladinSubclassSpells[sub];for(String name:available)if(name.equalsIgnoreCase(s.optString("name")))return true;}return false;}if(!selectedClasses.isEmpty()){JSONArray a=s.optJSONArray("classes");boolean found=false;if(a!=null)for(int i=0;i<a.length();i++)for(int cls:selectedClasses)if(classKeys[cls].equals(a.optString(i)))found=true;if(!found){boolean personal=false;if(current!=null)for(int cls:selectedClasses)if(classFilters[cls].equals(current.optString("class"))&&hasCharacterSpell(s.optString("name"))){personal=true;break;}if(!personal)return false;}}return true;}
-    private void refreshCatalog(){ScrollView old=(ScrollView)body.getParent();int y=old.getScrollY();spellCatalog();ScrollView updated=(ScrollView)body.getParent();updated.post(()->restoreSpellScroll(updated,y));}
+    private void refreshCatalog(){if(selectedTab==4){monsterCatalog();return;}ScrollView old=(ScrollView)body.getParent();int y=old.getScrollY();spellCatalog();ScrollView updated=(ScrollView)body.getParent();updated.post(()->restoreSpellScroll(updated,y));}
     private void restoreSpellScroll(ScrollView scroll,int y){if(selectedTab==1)((ThemedScrollView)scroll).restorePosition(y);}
+    private boolean magicGear;
+    private String itemQuery="",otherItemQuery="";
+    private MagicGear otherGear=new MagicGear();
+    private boolean savedItemsOnly,itemsVisited;
+    private static final String FAVORITE_ITEMS="favoriteMagicItemNames";
+    private java.util.Set<String> favoriteItems;
+
+    private java.util.Set<String> savedItems(){
+        if(favoriteItems==null)favoriteItems=new java.util.HashSet<>(
+                getSharedPreferences("MainActivity",MODE_PRIVATE)
+                    .getStringSet(FAVORITE_ITEMS,java.util.Collections.emptySet()));
+        return favoriteItems;
+    }
+
+    private void toggleItem(String name,TextView star){
+        java.util.Set<String> names=savedItems();
+        if(!names.add(name))names.remove(name);
+        getSharedPreferences("MainActivity",MODE_PRIVATE).edit()
+                .putStringSet(FAVORITE_ITEMS,new java.util.HashSet<>(names)).apply();
+        if(selectedTab!=3||!magicGear)return;
+        if(!savedItemsOnly&&star!=null){
+            markFavorite(star,name,names.contains(name));
+            return;
+        }
+        ThemedScrollView scroll=(ThemedScrollView)body.getParent();
+        int offset=scroll.getScrollY();
+        renderMagicItems();
+        scroll.restorePosition(offset);
+    }
+
+    private void selectItems(boolean saved){
+        if(saved==savedItemsOnly)return;
+        savedItemsOnly=saved;
+        MagicGear previous=gear;gear=otherGear;otherGear=previous;
+        String query=itemQuery;itemQuery=otherItemQuery;otherItemQuery=query;
+    }
+
+    private void itemTabs(){
+        if(!itemsVisited){
+            itemsVisited=true;
+            otherGear.group=0;
+            selectItems(!savedItems().isEmpty());
+        }
+        LinearLayout tabs=new LinearLayout(this);
+        for(int i=0;i<2;i++){
+            boolean saved=i==0;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1);
+            lp.setMargins(saved?0:dp(6),0,0,dp(9));
+            TextView tab=button(saved?"Избранные":"Все предметы",()->{
+                if(saved==savedItemsOnly){goTab(3);return;}
+                rememberPage();
+                selectItems(saved);
+                reference(3);
+                restorePage();
+            },saved==savedItemsOnly);
+            gearTabIcon(tab,saved?R.drawable.gear_star:R.drawable.gear_list,saved==savedItemsOnly);
+            tabs.addView(tab,lp);
+        }
+        root.addView(tabs,root.indexOfChild((View)body.getParent()));
+    }
+    private MagicGear gear=new MagicGear();
+    private JSONArray magicItems,magicRules,conditions;
+
+    private JSONArray states(){
+        if(conditions==null)conditions=readAsset("conditions.json");
+        return conditions;
+    }
+
+    private void gearTabIcon(TextView tab,int icon,boolean selected){
+        itemSymbol(tab,icon,selected&&paper()?GOLD:selected?TEXT:GOLD,21);
+        tab.setCompoundDrawablePadding(dp(5));
+        tab.setPadding(dp(9),0,dp(9),0);
+        tab.setSingleLine(true);
+        tab.setHorizontallyScrolling(false);
+        tab.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+    }
+
+    private void equipmentTabs(){
+        LinearLayout row=new LinearLayout(this);
+        for(int i=0;i<2;i++){
+            boolean magic=i==1;
+            TextView tab=button(magic?"Магические предметы":"Снаряжение",()->{
+                if(magic==magicGear){goTab(3);return;}
+                rememberPage();
+                magicGear=magic;
+                reference(3);
+                restorePage();
+            },magic==magicGear);
+            gearTabIcon(tab,magic?R.drawable.item_relic:R.drawable.ic_nav_pack,magic==magicGear);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(43),magic?1.5f:1f);
+            lp.setMargins(magic?dp(6):0,0,0,dp(10));
+            row.addView(tab,lp);
+        }
+        root.addView(row,root.indexOfChild((View)body.getParent()));
+    }
+
+    private GradientDrawable raritySurface(int ink,boolean selected){
+        int percent=selected?19:8;
+        int fill=Color.rgb((Color.red(PANEL)*(100-percent)+Color.red(ink)*percent)/100,
+                (Color.green(PANEL)*(100-percent)+Color.green(ink)*percent)/100,
+                (Color.blue(PANEL)*(100-percent)+Color.blue(ink)*percent)/100);
+        GradientDrawable bg=shape(fill,8);
+        bg.setStroke(dp(selected?2:1),(ink&0xffffff)|(selected?0xcc000000:0x55000000));
+        return bg;
+    }
+
+    private void itemSymbol(TextView row,int icon,int color,int size){
+        android.graphics.drawable.Drawable art=getDrawable(icon).mutate();
+        art.setTint(color);
+        art.setBounds(0,0,dp(size),dp(size));
+        row.setCompoundDrawablePadding(dp(9));
+        row.setCompoundDrawables(art,null,null,null);
+    }
+
+    private TextView rarityOption(int index,boolean dropdown,Dialog dialog){
+        boolean selected=!dropdown&&gear.filter==index;
+        String label=index==0?"Любая редкость":ReferenceBook.RARITIES[index-1];
+        int ink=index==0?GOLD:ReferenceBook.rarityColor(index-1,paper());
+        TextView row=text(label+(dropdown?"    ▾":selected?"    ✓":""),14,ink,true);
+        row.setPadding(dp(12),dp(8),dp(10),dp(8));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(46));
+        row.setBackground(index==0&&!selected?shape(PANEL,7):raritySurface(ink,selected));
+        itemSymbol(row,R.drawable.item_gem,ink,23);
+        row.setSelected(selected);
+        pressAnimation(row);
+        row.setOnClickListener(v->{
+            if(dropdown){chooseRarity();return;}
+            dialog.dismiss();
+            if(gear.filter!=index){gear.filter=index;renderMagicItems();}
+        });
+        return row;
+    }
+
+    private void chooseRarity(){
+        LinearLayout panel=column(),options=column();
+        Dialog dialog=panelDialog("Редкость предмета",panel);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(options);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(411),(int)(getResources().getDisplayMetrics().heightPixels*.58f))));
+        for(int i=0;i<=ReferenceBook.RARITIES.length;i++){
+            options.addView(rarityOption(i,false,dialog));
+            space(options,5);
+        }
+        space(panel,10);
+        panel.addView(button("Отмена",dialog::dismiss,false));
+        showDialog(dialog);
+    }
+
+    private void itemControls(){
+        guideHeading(body,"Редкость");
+        LinearLayout bar=new LinearLayout(this);
+        bar.addView(rarityOption(gear.filter,true,null),new LinearLayout.LayoutParams(0,-1,1));
+        ImageView sort=new ImageView(this);
+        sort.setImageResource(R.drawable.ic_sort);
+        sort.setColorFilter(GOLD);
+        sort.setScaleType(ImageView.ScaleType.CENTER);
+        sort.setBackground(shape(PANEL,7));
+        sort.setContentDescription("Сортировка и группировка предметов");
+        pressAnimation(sort);
+        sort.setOnClickListener(v->sortPopup());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(50),-1);
+        lp.leftMargin=dp(8);
+        bar.addView(sort,lp);
+        body.addView(bar,new LinearLayout.LayoutParams(-1,dp(48)));
+        TextView summary=text(MagicGear.GROUP[gear.group]+"  ·  "+MagicGear.SORT[gear.sort].toLowerCase(java.util.Locale.ROOT),12,MUTED,false);
+        summary.setPadding(dp(3),dp(5),0,dp(10));
+        summary.setOnClickListener(v->sortPopup());
+        body.addView(summary);
+    }
+
+    private void renderMagicItems(){
+        ScrollView scroll=(ScrollView)body.getParent();
+        scroll.setOnScrollChangeListener(null);
+        ((ThemedScrollView)scroll).cancelRestore();
+        body.removeAllViews();
+        clearEquipmentPage();
+        scroll.scrollTo(0,0);
+        if(magicItems==null)magicItems=readAsset("magic_items.json");
+        if(magicRules==null)magicRules=readAsset("magic_rules.json");
+        if(savedItemsOnly&&savedItems().isEmpty()){
+            guideParagraph(body,"В избранном пока нет предметов. Откройте «Все предметы» и нажмите ☆ рядом с названием.");
+            return;
+        }
+        itemControls();
+        java.util.List<JSONObject> matches=new java.util.ArrayList<>();
+        for(int i=0;i<magicItems.length();i++){
+            JSONObject m=magicItems.optJSONObject(i);
+            if(savedItemsOnly&&!savedItems().contains(m.optString("name")))continue;
+            if(gear.matches(m)&&containsQuery(m.optString("name")+" "+m.optString("meta"),itemQuery))matches.add(m);
+        }
+        matches.sort(gear::compare);
+        java.util.ArrayList<JSONObject> topics=new java.util.ArrayList<>();
+        if(!savedItemsOnly&&gear.filter==0)for(int i=0;i<magicRules.length();i++){
+            JSONObject m=magicRules.optJSONObject(i);
+            if(containsQuery(m.optString("name"),itemQuery))topics.add(m);
+        }
+        boolean search=!itemQuery.isEmpty();
+        body.setTag((savedItemsOnly?"favorites/":"")+(search?"items/search/":"items/")+gear.filter+"/"+gear.group);
+        if(!topics.isEmpty())guideFold(body,"Правила магических предметов","Книга мастера  ·  216–227",search,box->{
+            for(JSONObject m:topics)referenceRow(box,m,GOLD,"");
+        });
+        int count=matches.size();
+        guideHeading(body,"Предметов найдено: "+count);
+        if(count==0&&topics.isEmpty())guideParagraph(body,"Попробуйте изменить запрос или редкость.");
+        if(gear.group==0){
+            equipmentTable=body;
+            visibleEquipment.addAll(matches);
+            appendEquipment();
+            scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{
+                if(y+scroll.getHeight()>=body.getHeight()-dp(400))appendEquipment();
+            });
+            return;
+        }
+        java.util.Map<String,java.util.List<JSONObject>> groups=new java.util.LinkedHashMap<>();
+        for(JSONObject item:matches)groups.computeIfAbsent(gear.heading(item),k->new java.util.ArrayList<>()).add(item);
+        for(java.util.Map.Entry<String,java.util.List<JSONObject>> group:groups.entrySet()){
+            java.util.List<JSONObject> list=group.getValue();
+            String heading=group.getKey();
+            guideFold(body,heading+"  ·  "+list.size(),"",(search&&count<=60)||count<=15,box->{
+                for(JSONObject m:list)magicRow(box,m);
+            },gear.group==2?MagicGear.icon(heading):gear.group==1?R.drawable.item_gem:0,
+              gear.group==1?ReferenceBook.rarityColor(gear.rank(list.get(0)),paper()):0);
+        }
+    }
+
+    private void magicRow(LinearLayout parent,JSONObject item){
+        int rank=gear.rank(item);
+        int ink=ReferenceBook.rarityColor(rank,paper());
+        String hint=ReferenceBook.RARITIES[rank]+(item.optInt("rarity")==6&&rank!=6?" вариант":"");
+        if(gear.group!=2)hint=item.optString("category")+"  ·  "+hint;
+        if(MagicGear.attuned(item))hint+="  ·  Настройка";
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10),dp(10),dp(9),dp(10));
+        row.setBackground(raritySurface(ink,false));
+        ImageView art=new ImageView(this);
+        art.setImageResource(MagicGear.icon(item.optString("category")));
+        art.setColorFilter(ink);
+        art.setContentDescription(item.optString("category"));
+        row.addView(art,new LinearLayout.LayoutParams(dp(32),dp(32)));
+        LinearLayout info=column();
+        info.setPadding(dp(10),0,0,0);
+        info.addView(text(item.optString("name"),16,ink,true));
+        space(info,3);
+        info.addView(text(hint,12,MUTED,false));
+        row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        String name=item.optString("name");
+        TextView star=text("",25,GOLD,false);
+        star.setGravity(Gravity.CENTER);
+        markFavorite(star,name,savedItems().contains(name));
+        star.setOnClickListener(v->toggleItem(name,star));
+        row.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        row.setOnClickListener(v->bookDetail(item,"",rank,star));
+        pressAnimation(row);
+        parent.addView(row);
+        space(parent,6);
+    }
+
+    private void referenceRow(LinearLayout parent,JSONObject item,int ink,String hint){
+        LinearLayout row=column();
+        row.setMinimumHeight(dp(46));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6),dp(10),dp(6),dp(10));
+        row.addView(text(item.optString("name"),16,ink,true));
+        if(!hint.isEmpty()){space(row,3);row.addView(text(hint,12,MUTED,false));}
+        row.setOnClickListener(v->bookDetail(item,""));
+        pressAnimation(row);
+        parent.addView(row);
+        View divider=new View(this);
+        divider.setBackgroundColor(LINE);
+        parent.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+    }
+
+    private void inventoryButton(LinearLayout content, JSONObject item){
+        if(current==null)return;
+        String name=item.optString("name");
+        boolean magic=item.has("rarity");
+        String bases=magic?InventoryRules.bases(item.optString("meta")):"";
+        boolean attack=item.has("damage")||(!bases.isEmpty()&&!bases.equals("любой Боеприпас"));
+        if(!magic)loadEquipmentVariants();
+        JSONArray variants=magic?null:equipmentVariants.optJSONArray(name);
+        boolean mixed=bases.endsWith("или Боеприпас");
+        TextView add=button(variants!=null||mixed?"Выбрать вариант":attack?"+  В снаряжение и атаки":"+  В снаряжение",()->{},false);
+        add.setContentDescription(add.getText()+" · "+current.optString("name"));
+        add.setOnClickListener(v->{
+            if(variants!=null){
+                LinearLayout list=column();
+                ScrollView scroll=new ScrollView(this);
+                scroll.addView(list);
+                LinearLayout panel=column();
+                panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(280)));
+                Dialog picker=panelDialog(name,panel);
+                for(int i=0;i<variants.length();i++){
+                    JSONObject option=variants.optJSONObject(i);
+                    list.addView(button(option.optString("name"),()->{
+                        picker.dismiss();
+                        bookDetail(option,name);
+                    },false));
+                    space(list,5);
+                }
+                showDialog(picker);
+                return;
+            }
+            if(mixed){
+                LinearLayout options=column();
+                Dialog choice=panelDialog("Выбрать вариант",options);
+                options.addView(button("Рукопашное оружие",()->{
+                    choice.dismiss();
+                    chooseBase(item,bases,true,0,add);
+                },true));
+                space(options,6);
+                options.addView(button("Боеприпас",()->{
+                    choice.dismiss();
+                    storeItem(item,null,0,add);
+                },false));
+                showDialog(choice);
+                return;
+            }
+            if(magic&&name.endsWith(" +1, +2, +3")){
+                LinearLayout choices=column();
+                Dialog picker=panelDialog("Бонус предмета",choices);
+                for(int i=1;i<=3;i++){
+                    int bonus=i;
+                    choices.addView(button(signed(i)+"  ·  "+ReferenceBook.RARITIES[name.startsWith("Доспех ")?i+1:i],()->{
+                        picker.dismiss();
+                        chooseBase(item,bases,attack,bonus,add);
+                    },false));
+                    space(choices,5);
+                }
+                showDialog(picker);
+            }else chooseBase(item,bases,attack,magic?InventoryRules.bonus(item.optString("description")):0,add);
+        });
+        content.addView(add);
+        space(content,6);
+    }
+
+    private void chooseBase(JSONObject item,String bases,boolean attack,int bonus,TextView add){
+        if(!attack||item.has("damage")){
+            storeItem(item,attack?item:null,bonus,add);
+            return;
+        }
+        if(equipmentData==null)equipmentData=includeCustom(readAsset("equipment.json"),1);
+        JSONArray options=new JSONArray();
+        for(int i=0;i<equipmentData.length();i++){
+            JSONObject base=equipmentData.optJSONObject(i);
+            if(base.has("damage")&&InventoryRules.accepts(bases,base.optString("name"),base.optString("category")))options.put(base);
+        }
+        if(options.length()==1)storeItem(item,options.optJSONObject(0),bonus,add);
+        else showWeaponSelector(options.length()==0?equipmentData:options,base->storeItem(item,base,bonus,add));
+    }
+
+    private void storeItem(JSONObject item,JSONObject base,int bonus,TextView add){
+        String original=item.optString("name");
+        String name=original;
+        String baseName=base==null?"":base.optString("name");
+        if(base!=null&&original.equals("Оружие +1, +2, +3"))name=baseName+" "+signed(bonus);
+        else if(item.has("rarity")&&original.endsWith(" +1, +2, +3"))name=original.substring(0,original.lastIndexOf(" +1,"))+" "+signed(bonus);
+        else if(item.has("quantity"))name+=" × "+item.optString("quantity");
+        if(base==null&&InventoryRules.bases(item.optString("meta")).endsWith("или Боеприпас"))name+=" (боеприпас)";
+        String entry=name;
+        if(base!=null&&item.has("rarity")&&!original.equals("Оружие +1, +2, +3"))entry+=" ("+baseName+")";
+        JSONObject notes=characterSection("notes");
+        JSONObject sheet=current.optJSONObject("sheet");
+        JSONArray rows;
+        try{rows=inventory(notes);}catch(JSONException e){showInfo("Снаряжение","Не удалось прочитать список вещей.");return;}
+        JSONArray weapons=sheet.optJSONArray("weapons");
+        boolean duplicate=false;
+        for(int i=0;i<rows.length();i++)if(entry.equals(rows.optJSONObject(i).optString("label")))duplicate=true;
+        if(base!=null&&weapons!=null)for(int i=0;i<weapons.length();i++){
+            JSONObject w=weapons.optJSONObject(i);
+            if(name.equals(wrappedValue(w,"name"))&&baseName.equals(w.optString("catalogName",name)))duplicate=true;
+        }
+        final String display=name,line=entry;
+        Runnable commit=()->{
+            try{
+                JSONObject row=new JSONObject().put("label",line).put("count",1).put("source",original).put("magic",item.has("rarity"));
+                if(base!=null){
+                    JSONObject w=new JSONObject();
+                    putWrapped(w,"name",display);
+                    w.put("id",UUID.randomUUID().toString()).put("damageMode","auto");
+                    if(item.has("rarity"))w.put("catalogName",baseName).put("itemBonus",bonus);
+                    String key=base.optString("category").contains("Простое")?"weapon-simple":"weapon-martial";
+                    JSONObject prof=armorProficiencies();
+                    JSONObject training=prof==null?null:prof.optJSONObject(key);
+                    boolean proficient=training!=null&&training.optBoolean("value");
+                    if(training==null){
+                        JSONObject cls=creationData("character_classes_2024.json",current.optString("class"));
+                        JSONObject types=cls==null?null:cls.optJSONObject("weapons");
+                        proficient=types!=null&&types.optBoolean(key.equals("weapon-simple")?"simple":"martial");
+                    }
+                    w.put("isProf",proficient);
+                    JSONArray attacks=sheet.optJSONArray("weapons");
+                    if(attacks==null){attacks=new JSONArray();sheet.put("weapons",attacks);}
+                    attacks.put(w);
+                    row.put("attackId",w.getString("id"));
+                }
+                rows.put(row);
+                writeInventory(notes,rows);
+                add.setText("✓  Добавлено · "+current.optString("name"));
+                add.setContentDescription(add.getText());
+                add.setEnabled(false);
+                if(selectedTab==0)redrawSheetKeepingScroll();
+            }catch(JSONException error){showInfo("Снаряжение","Не удалось добавить предмет.");}
+        };
+        if(!duplicate){commit.run();return;}
+        LinearLayout panel=column();
+        Dialog confirm=panelDialog("Добавить ещё один?",panel);
+        panel.addView(text("У персонажа уже есть «"+line+"». "+(base==null?"Добавить ещё один экземпляр?":"Добавить ещё один экземпляр и отдельную атаку?"),14,TEXT,false));
+        space(panel,12);
+        panel.addView(button("Добавить ещё",()->{confirm.dismiss();commit.run();},true));
+        space(panel,6);
+        panel.addView(button("Отмена",confirm::dismiss,false));
+        showDialog(confirm);
+    }
+
+    private void bookDetail(JSONObject item,String label){
+        bookDetail(item,label,item.optInt("rarity",-1),null);
+    }
+
+    private void attunementHint(TextView subtitle,String meta){
+        String term="настройка";
+        int start=guideKey(meta).indexOf(term);
+        if(start<0)return;
+        android.text.SpannableString marked=new android.text.SpannableString(meta);
+        marked.setSpan(new android.text.style.UnderlineSpan(),start,start+term.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        subtitle.setText(marked);
+        subtitle.setContentDescription(meta+". Показать правила настройки");
+        subtitle.setOnClickListener(v->equipmentHint(v,"Настройка",
+                "Это магическая связь с предметом. Без неё обычно доступны только его немагические свойства.\n\n"+
+                "Выполните требования в скобках и посвятите предмету Короткий отдых, всё время касаясь его.\n\n"+
+                "Обычно можно быть настроенным на три предмета одновременно."));
+    }
+
+    private void bookDetail(JSONObject item,String label,int rank,TextView star){
+        bookDetail(item,label,rank,star,null);
+    }
+
+    private void bookDetail(JSONObject item,String label,int rank,TextView star,JSONObject owned){
+        String name=owned==null?item.optString("title",item.optString("name")):owned.optString("label");
+        boolean longName=owned!=null&&name.length()>65;
+        LinearLayout content=column(),detail=column();
+        Dialog dialog=panelDialog(longName?"Снаряжение":name,content);
+        if(longName){detail.addView(text(name,15,TEXT,true));space(detail,8);}
+        int color=rank<0?GOLD:ReferenceBook.rarityColor(rank,paper());
+        String meta=item.optString("meta",label);
+        if(!meta.isEmpty()){
+            TextView subtitle=text(meta,14,color,true);
+            if(item.has("rarity")){
+                subtitle.setPadding(dp(9),dp(10),dp(9),dp(10));
+                subtitle.setBackground(raritySurface(color,false));
+                itemSymbol(subtitle,MagicGear.icon(item.optString("category")),color,32);
+                attunementHint(subtitle,meta);
+            }
+            if("Состояние".equals(label)){
+                int index=java.util.Arrays.asList(ReferenceBook.CONDITIONS).indexOf(name);
+                if(index>=0)stateIcon(subtitle,index);
+            }
+            detail.addView(subtitle);
+        }
+        for(String key:new String[]{"price","weight","armor","damage","properties","mastery","quantity","container","note"}){
+            String value=item.optString(key);
+            if(value.isEmpty()||value.equals("—"))continue;
+            String field;
+            switch(key){
+                case "price":field="Цена";break;
+                case "weight":field="Вес";break;
+                case "armor":field="КЗ";break;
+                case "damage":field="Урон";break;
+                case "properties":field="Свойства";break;
+                case "mastery":field="Искусность";break;
+                case "quantity":field="Количество";break;
+                case "container":field="Контейнер";break;
+                default:field="";
+            }
+            space(detail,5);
+            detail.addView(text(field.isEmpty()?value:field+"  ·  "+value,14,TEXT,true));
+        }
+        for(String key:new String[]{"basics","intro","description"}){
+            String value=item.optString(key);
+            if(value.isEmpty())continue;
+            space(detail,9);
+            TextView desc=text("",15,TEXT,false);
+            desc.setLineSpacing(dp(2),1.04f);
+            desc.setText(markdown(value));
+            linkTerms(desc);
+            detail.addView(desc);
+        }
+        JSONArray features=item.optJSONArray("features");
+        if(features!=null)for(int i=0;i<features.length();i++){
+            JSONObject f=features.optJSONObject(i);
+            if(f!=null)guideFold(detail,f.optString("title"),"",false,p->guideParagraph(p,f.optString("description")));
+        }
+        ScrollView scroll=new ScrollView(this){
+            @Override protected void onMeasure(int width,int height){
+                int max=Math.min(dp(470),(int)(getResources().getDisplayMetrics().heightPixels*(owned==null?.51f:.40f)));
+                if(MeasureSpec.getMode(height)!=MeasureSpec.UNSPECIFIED)max=Math.min(max,MeasureSpec.getSize(height));
+                super.onMeasure(width,MeasureSpec.makeMeasureSpec(max,MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.addView(detail);
+        content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        space(content,12);
+        if(owned!=null){
+            inventoryControls(content,dialog,owned);
+            showDialog(dialog);
+            return;
+        }
+        if(item.has("rarity")||item.has("price")&&item.has("weight"))inventoryButton(content,item);
+        if(item.has("rarity")){
+            String key=item.optString("name");
+            favoriteActions(content,dialog,savedItems().contains(key),()->toggleItem(key,star));
+        }else content.addView(button("Закрыть",dialog::dismiss,true));
+        showDialog(dialog);
+    }
+
+    private void renderStates(){
+        body.removeAllViews();
+        int hits=0;
+        for(int i=0;i<states().length();i++){
+            JSONObject state=states().optJSONObject(i);
+            if(!containsQuery(state.optString("name")+" "+state.optString("description"),stateQuery))continue;
+            TextView row=button(state.optString("name"),()->bookDetail(state,"Состояние"),false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            stateIcon(row,i);
+            body.addView(row,new LinearLayout.LayoutParams(-1,dp(56)));
+            space(body,7);
+            hits++;
+        }
+        if(hits==0)guideParagraph(body,"Состояний не найдено.");
+    }
+    private String stateQuery="";
+    private void stateIcon(TextView row,int index){
+        android.graphics.drawable.Drawable art=getDrawable(ReferenceBook.ICONS[index]).mutate();
+        art.setTint(GOLD);
+        art.setBounds(0,0,dp(29),dp(29));
+        row.setCompoundDrawablePadding(dp(12));
+        row.setCompoundDrawables(art,null,null,null);
+    }
+
+    private final java.util.Map<String,JSONObject> linkedCreatures=new java.util.HashMap<>();
+    private static final java.util.regex.Pattern QUOTED_TERM=java.util.regex.Pattern.compile("«([^«»\\n]{2,80})»");
+
+    private void linkTerms(TextView view){
+        if(paper())view.setTypeface(bookFonts().body);
+        android.text.SpannableString value=new android.text.SpannableString(view.getText());
+        java.util.regex.Matcher m=ReferenceBook.TERMS.matcher(value);
+        boolean found=false;
+        while(m.find()){
+            int group=1;
+            while(group<=m.groupCount()&&m.start(group)<0)group++;
+            final int index=group-1;
+            if(index>=ReferenceBook.CONDITIONS.length)continue;
+            found=true;
+            value.setSpan(new android.text.style.ClickableSpan(){
+                @Override public void onClick(View v){
+                    JSONObject state=states().optJSONObject(index);
+                    equipmentHint(v,state.optString("name"),state.optString("description"));
+                }
+                @Override public void updateDrawState(android.text.TextPaint ink){
+                    ink.setColor(GOLD);
+                    ink.setUnderlineText(true);
+                }
+            },m.start(),m.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        java.util.regex.Matcher quoted=QUOTED_TERM.matcher(value);
+        while(quoted.find()){
+            String target=quoted.group(1);
+            loadSpells();
+            JSONObject spell=findSpell(target);
+            if(spell==null&&linkedCreatures.isEmpty()){
+                JSONArray creatures=readAsset("bestiary/index.json");
+                for(int i=0;i<creatures.length();i++){
+                    JSONObject row=creatures.optJSONObject(i);
+                    linkedCreatures.put(guideKey(row.optString("name")),row);
+                }
+            }
+            JSONObject monster=linkedCreatures.get(guideKey(target));
+            if(spell==null&&monster==null)continue;
+            found=true;
+            for(android.text.style.ClickableSpan old:value.getSpans(quoted.start(),quoted.end(),android.text.style.ClickableSpan.class))
+                value.removeSpan(old);
+            value.setSpan(new android.text.style.ClickableSpan(){
+                @Override public void onClick(View v){
+                    if(spell!=null)spellDetail(spell);
+                    else{readFavorites();monsterDetail(monster,null);}
+                }
+                @Override public void updateDrawState(android.text.TextPaint ink){
+                    ink.setColor(GOLD);
+                    ink.setUnderlineText(true);
+                }
+            },quoted.start(),quoted.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if(found){
+            view.setText(value);
+            view.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        }
+    }
+
+    private ReferenceBook buildIndex(){
+        ReferenceBook book=new ReferenceBook();
+        book.add("Заклинание",readAsset("spells_ru.json"));
+        book.add("Магический предмет",readAsset("magic_items.json"));
+        book.add("Правила предметов",readAsset("magic_rules.json"));
+        book.add("Снаряжение",readAsset("equipment.json"));
+        book.add("Бестиарий",readAsset("bestiary/index.json"));
+        book.add("Состояние",readAsset("conditions.json"));
+        book.add("Действие",readAsset("actions_ru.json"));
+        JSONArray groups=readAsset("rules_sections.json");
+        for(int i=0;i<groups.length();i++){
+            JSONObject section=groups.optJSONObject(i);
+            if(!"Состояния".equals(section.optString("name")))
+                book.add("Правила · "+section.optString("name"),section.optJSONArray("rules"));
+        }
+        book.add("Класс",readAsset("guide_classes.json"));
+        book.add("Раса",readAsset("guide_species.json"));
+        book.add("Черты",readAsset("guide_feats.json"));
+        return book;
+    }
+
+    private void globalSearch(){
+        LinearLayout panel=column(),searchRow=new LinearLayout(this),list=column();
+        Dialog dialog=panelDialog("Поиск по справочнику",panel);
+        EditText search=editorInput("",false);
+        search.setHint("Название или раздел");
+        search.setHintTextColor(MUTED);
+        searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(46),1));
+        searchRow.addView(searchClear(search,GOLD),new LinearLayout.LayoutParams(dp(44),dp(46)));
+        panel.addView(searchRow);
+        space(panel,10);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(list);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.43f)));
+        space(panel,10);
+        panel.addView(button("Закрыть",dialog::dismiss,false));
+        list.addView(text("Открываем справочник…",14,MUTED,false));
+        ReferenceBook[] index={null};
+        Runnable refresh=()->{
+            if(!dialog.isShowing()||index[0]==null)return;
+            list.removeAllViews();
+            scroll.scrollTo(0,0);
+            String q=search.getText().toString().trim();
+            if(q.isEmpty()){
+                guideParagraph(list,"Ищите заклинания, предметы, существ, классы, расы, особенности, черты, действия и состояния.");
+                return;
+            }
+            java.util.List<ReferenceBook.Entry> hits=index[0].find(q);
+            guideHeading(list,"Найдено: "+hits.size());
+            appendHits(list,hits,0,dialog);
+        };
+        search.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable e){search.removeCallbacks(refresh);search.postDelayed(refresh,140);}
+        });
+        showDialog(dialog);
+        new Thread(()->{
+            ReferenceBook book=buildIndex();
+            runOnUiThread(()->{
+                if(!dialog.isShowing()||isDestroyed())return;
+                book.add("Свои материалы",customLibrary());
+                index[0]=book;
+                refresh.run();
+            });
+        },"reference-search").start();
+    }
+
+    private void appendHits(LinearLayout list,java.util.List<ReferenceBook.Entry> hits,int start,Dialog dialog){
+        int end=Math.min(start+24,hits.size());
+        for(int i=start;i<end;i++){
+            ReferenceBook.Entry e=hits.get(i);
+            JSONObject item=e.data;
+            LinearLayout row=column();
+            row.setPadding(dp(10),dp(9),dp(10),dp(9));
+            row.setBackground(shape(HEADER,7));
+            if(item.has("cr")){
+                seal(row,item.optString("type"),PANEL,34,7,false);
+                row.setPadding(dp(10),dp(9),dp(55),dp(9));
+            }
+            int color=item.has("rarity")?ReferenceBook.rarityColor(item.optInt("rarity"),paper()):TEXT;
+            if(item.has("rarity")){
+                row.setBackground(raritySurface(color,false));
+            }
+            TextView resultTitle=text(e.name,15,color,true);
+            if(item.has("rarity"))itemSymbol(resultTitle,MagicGear.icon(item.optString("category")),color,26);
+            row.addView(resultTitle);
+            space(row,3);
+            row.addView(text(e.label,12,MUTED,false));
+            row.setOnClickListener(v->{
+                ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(),0);
+                if(item.has("cr")){
+                    readFavorites();
+                    monsterDetail(item,null);
+                }else if(item.has("descriptionRu")){
+                    loadSpells();
+                    spellDetail(item);
+                }else if(item.has("customKind"))customDetail(item,dialog);
+                else bookDetail(item,e.label);
+            });
+            list.addView(row);
+            space(list,6);
+        }
+        if(end<hits.size()){
+            TextView next=button("Показать ещё",()->{},false);
+            next.setOnClickListener(v->{list.removeView(v);appendHits(list,hits,end,dialog);});
+            list.addView(next);
+        }
+    }
+
+    private void readFavorites(){
+        favoriteNames.clear();
+        favoriteNames.addAll(getSharedPreferences("MainActivity",MODE_PRIVATE)
+                .getStringSet(FAVORITE_CREATURES,java.util.Collections.emptySet()));
+    }
+
+    private JSONArray homebrew;
+    private static final String[] CUSTOM_TYPES={"Заклинание","Предмет","Особенность"};
+    private JSONArray customLibrary(){
+        if(homebrew==null){
+            try{homebrew=new JSONArray(getSharedPreferences("MainActivity",MODE_PRIVATE).getString("customLibrary","[]"));}
+            catch(JSONException e){homebrew=new JSONArray();}
+        }
+        return homebrew;
+    }
+
+    private JSONArray includeCustom(JSONArray target,int kind){
+        for(int i=0;i<customLibrary().length();i++){
+            JSONObject m=homebrew.optJSONObject(i);
+            if(m.optInt("customKind")==kind)target.put(m);
+        }
+        return target;
+    }
+
+    private void libraryDialog(){
+        LinearLayout panel=column(),list=column();
+        Dialog dialog=panelDialog("Свои материалы",panel);
+        panel.addView(button("＋  Создать",()->{
+            LinearLayout options=column();
+            Dialog type=panelDialog("Что создать?",options);
+            for(int i=0;i<CUSTOM_TYPES.length;i++){
+                int kind=i;
+                options.addView(button(CUSTOM_TYPES[i],()->{type.dismiss();editCustom(kind,null,dialog);},false));
+                space(options,7);
+            }
+            showDialog(type);
+        },true));
+        space(panel,12);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(list);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().heightPixels*.43f)));
+        for(int k=0;k<3;k++){
+            boolean first=true;
+            for(int i=0;i<customLibrary().length();i++){
+                JSONObject m=homebrew.optJSONObject(i);
+                if(m.optInt("customKind")!=k)continue;
+                if(first){guideHeading(list,new String[]{"Заклинания","Предметы","Особенности"}[k]);first=false;}
+                LinearLayout row=new LinearLayout(this);
+                TextView name=button(m.optString("name"),()->customDetail(m,dialog),false);
+                name.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+                row.addView(editIcon("Редактировать",()->editCustom(m.optInt("customKind"),m,dialog)),new LinearLayout.LayoutParams(dp(46),dp(48)));
+                list.addView(row);
+                space(list,6);
+            }
+        }
+        if(homebrew.length()==0)guideParagraph(list,"Создайте своё заклинание, предмет или особенность. Материалы будут доступны всем вашим персонажам на этом устройстве.");
+        space(panel,10);
+        panel.addView(button("Закрыть",dialog::dismiss,false));
+        showDialog(dialog);
+    }
+
+    private void customDetail(JSONObject m,Dialog parent){
+        int kind=m.optInt("customKind");
+        if(kind==0){loadSpells();spellDetail(m);return;}
+        if(kind==1){bookDetail(m,"Свой предмет");return;}
+        LinearLayout panel=column();
+        Dialog d=panelDialog(m.optString("name"),panel);
+        ScrollView scroll=new ScrollView(this);
+        TextView desc=text("",15,TEXT,false);
+        desc.setText(markdown(m.optString("description")));
+        linkTerms(desc);
+        scroll.addView(desc);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,dp(230)));
+        if(current!=null){
+            boolean exists=hasNamedFeature(m.optString("name"));
+            TextView add=button(exists?"✓ Уже добавлено":"Добавить персонажу",()->{
+                try{
+                    JSONArray features=current.optJSONArray("features");
+                    if(features==null){features=new JSONArray();current.put("features",features);}
+                    features.put(new JSONObject().put("title",m.optString("name")).put("description",m.optString("description")).put("category","Свои особенности"));
+                    save();
+                    d.dismiss();
+                    parent.dismiss();
+                    if(selectedTab==0)redrawSheetKeepingScroll();
+                }catch(JSONException e){showInfo("Ошибка","Не удалось сохранить особенность.");}
+            },!exists);
+            add.setEnabled(!exists);
+            panel.addView(add);
+            space(panel,8);
+        }
+        panel.addView(button("Закрыть",d::dismiss,false));
+        showDialog(d);
+    }
+
+    private EditText customField(LinearLayout form,JSONObject data,String key,String title,String hint){
+        EditText e=field(form,title,hint);
+        if(!"—".equals(data.optString(key)))e.setText(data.optString(key));
+        return e;
+    }
+
+    private void editCustom(int kind,JSONObject old,Dialog parent){
+        JSONObject data=old==null?new JSONObject():old;
+        LinearLayout panel=column(),form=column();
+        Dialog dialog=panelDialog(CUSTOM_TYPES[kind],panel);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(form);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(445),(int)(getResources().getDisplayMetrics().heightPixels*.46f))));
+        EditText name=customField(form,data,"name","Название","Введите название");
+        String[] levels={"Заговор","1 уровень","2 уровень","3 уровень","4 уровень","5 уровень","6 уровень","7 уровень","8 уровень","9 уровень"};
+        Choice level=kind==0?select(form,"Уровень",levels):null;
+        Choice school=kind==0?select(form,"Школа",java.util.Arrays.copyOfRange(schoolFilters,1,schoolFilters.length)):null;
+        java.util.Set<String> classes=new java.util.LinkedHashSet<>();
+        if(kind==0){
+            level.selected=data.optInt("level");level.refresh();
+            for(int i=1;i<schoolKeys.length;i++)if(schoolKeys[i].equals(data.optString("school")))school.selected=i-1;
+            school.refresh();
+            JSONArray saved=data.optJSONArray("classes");
+            if(saved!=null&&saved.length()<classKeys.length-1)for(int i=0;i<saved.length();i++)classes.add(saved.optString(i));
+            guideFold(form,"Классы","Без выбора доступно всем",false,box->{
+                for(int i=1;i<classKeys.length;i++){
+                    String code=classKeys[i];
+                    TextView option=button(classFilters[i],()->{},classes.contains(code));
+                    option.setOnClickListener(v->{
+                        if(!classes.add(code))classes.remove(code);
+                        option.setBackground(shape(classes.contains(code)?PRIMARY:PANEL,6));
+                    });
+                    box.addView(option);space(box,4);
+                }
+            });
+        }
+        EditText casting=kind==0?customField(form,data,"casting","Время накладывания","1 действие"):null;
+        EditText range=kind==0?customField(form,data,"rangeRu","Дистанция","60 футов"):null;
+        EditText components=kind==0?customField(form,data,"componentsRu","Компоненты","В, С, М (описание)"):null;
+        EditText duration=kind==0?customField(form,data,"durationRu","Длительность","Мгновенная"):null;
+        EditText price=kind==1?customField(form,data,"price","Цена","Например, 5 ЗМ"):null;
+        EditText weight=kind==1?customField(form,data,"weight","Вес","Например, 1 фунт"):null;
+        guideHeading(form,"Описание");
+        EditText desc=editorInput(data.optString(kind==0?"descriptionRu":"description"),true);
+        form.addView(desc,new LinearLayout.LayoutParams(-1,dp(145)));
+        space(panel,10);
+        panel.addView(button("Сохранить",()->{
+            String title=name.getText().toString().trim(),description=desc.getText().toString().trim();
+            if(title.isEmpty()||description.isEmpty()){showInfo("Не хватает данных","Заполните название и описание.");return;}
+            for(int i=0;i<customLibrary().length();i++){
+                JSONObject other=homebrew.optJSONObject(i);
+                if(other!=old&&other.optInt("customKind")==kind&&guideKey(other.optString("name")).equals(guideKey(title))){
+                    showInfo("Название занято","Такой материал уже есть в вашей коллекции.");return;
+                }
+            }
+            if(kind==0){
+                loadSpells();
+                for(int i=0;i<spellData.length();i++){
+                    JSONObject spell=spellData.optJSONObject(i);
+                    if(spell!=old&&guideKey(spell.optString("name")).equals(guideKey(title))){
+                        showInfo("Название занято","Выберите другое название заклинания.");return;
+                    }
+                }
+            }
+            try{
+                JSONObject item=new JSONObject().put("customKind",kind).put("name",title);
+                if(kind==0){
+                    item.put("level",level.selected).put("school",schoolKeys[school.selected+1]);
+                    item.put("metaRu",levels[level.selected]+" · "+schoolFilters[school.selected+1]+" · Своё");
+                    if(classes.isEmpty())for(int i=1;i<classKeys.length;i++)classes.add(classKeys[i]);
+                    item.put("classes",new JSONArray(classes));
+                    item.put("casting",customValue(casting)).put("rangeRu",customValue(range));
+                    item.put("componentsRu",customValue(components)).put("durationRu",customValue(duration));
+                    item.put("descriptionRu",description);
+                }else{
+                    item.put("description",description);
+                    if(kind==1)item.put("category","Свои предметы").put("price",customValue(price)).put("weight",customValue(weight));
+                }
+                saveLibrary(old,item,dialog,parent);
+            }catch(JSONException e){showInfo("Ошибка","Не удалось сохранить материал.");}
+        },true));
+        space(panel,6);
+        if(old!=null){
+            panel.addView(button("Удалить",()->{
+                LinearLayout confirm=column();
+                Dialog question=panelDialog("Удалить материал?",confirm);
+                confirm.addView(text(old.optString("name"),15,TEXT,true));
+                space(confirm,12);
+                confirm.addView(button("Удалить",()->{question.dismiss();saveLibrary(old,null,dialog,parent);},true));
+                space(confirm,6);
+                confirm.addView(button("Отмена",question::dismiss,false));
+                showDialog(question);
+            },false));space(panel,6);
+        }
+        panel.addView(button("Отмена",dialog::dismiss,false));
+        showDialog(dialog);
+    }
+
+    private String customValue(EditText input){
+        String value=input.getText().toString().trim();
+        return value.isEmpty()?"—":value;
+    }
+
+    private void saveLibrary(JSONObject old,JSONObject replacement,Dialog editor,Dialog parent){
+        if(old!=null&&old.optInt("customKind")==0&&(replacement==null||!old.optString("name").equals(replacement.optString("name")))){
+            for(int i=0;i<characters.length();i++){
+                JSONObject hero=characters.optJSONObject(i);
+                JSONArray spells=hero==null?null:hero.optJSONArray("spells");
+                if(spells==null)continue;
+                for(int j=0;j<spells.length();j++){
+                    JSONObject spell=spells.optJSONObject(j);
+                    if(spell!=null&&old.optString("name").equals(spell.optString("catalogName",spell.optString("title")))){
+                        showInfo("Заклинание используется","Перед удалением или переименованием уберите его из заклинаний персонажа «"+hero.optString("name")+"».");return;
+                    }
+                }
+            }
+        }
+        JSONArray updated=new JSONArray();
+        for(int i=0;i<customLibrary().length();i++)if(homebrew.optJSONObject(i)!=old)updated.put(homebrew.optJSONObject(i));
+        if(replacement!=null)updated.put(replacement);
+        homebrew=updated;
+        getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("customLibrary",updated.toString()).apply();
+        editor.dismiss();parent.dismiss();
+        spellData=null;equipmentData=null;
+        if(selectedTab==1||selectedTab==3||selectedTab==2){
+            rememberPage();
+            reference(selectedTab);
+            restorePage();
+        }
+        libraryDialog();
+    }
+
+    private Bestiary beasts,allBeasts,savedBeasts;
+    private boolean favoritesOnly;
+    private final java.util.Set<String> favoriteNames=new java.util.HashSet<>();
+    private static final String FAVORITE_CREATURES="favoriteCreatureNames";
+
+    private void switchMonsters(boolean saved){
+        if(saved==favoritesOnly){goTab(4);return;}
+        rememberPage();
+        favoritesOnly=saved;
+        monsterCatalog();
+        restorePage();
+    }
+
+    private void monsterTabs(){
+        LinearLayout tabs=new LinearLayout(this);
+        tabs.addView(button("Избранные",()->switchMonsters(true),favoritesOnly),
+                new LinearLayout.LayoutParams(0,dp(42),1));
+        LinearLayout.LayoutParams right=new LinearLayout.LayoutParams(0,dp(42),1);
+        right.leftMargin=dp(6);
+        tabs.addView(button("Все существа",()->switchMonsters(false),!favoritesOnly),right);
+        root.addView(tabs,root.indexOfChild((View)body.getParent()));
+    }
+
+    private void markFavorite(TextView star,String name){
+        markFavorite(star,name,favoriteNames.contains(name));
+    }
+
+    private void markFavorite(TextView star,String name,boolean saved){
+        star.setText(saved?"★":"☆");
+        star.setTextColor(saved?GOLD:MUTED);
+        star.setContentDescription((saved?"Убрать из избранного: ":"Добавить в избранное: ")+name);
+    }
+
+    private void toggleMonster(String name,TextView star){
+        if(!favoriteNames.add(name))favoriteNames.remove(name);
+        getSharedPreferences("MainActivity",MODE_PRIVATE).edit()
+                .putStringSet(FAVORITE_CREATURES,new java.util.HashSet<>(favoriteNames)).apply();
+        if(star==null){
+            if(selectedTab==4){rememberPage();monsterCatalog();restorePage();}
+            return;
+        }
+        if(favoritesOnly){
+            int offset=((ScrollView)body.getParent()).getScrollY();
+            renderMonsters();
+            ((ThemedScrollView)body.getParent()).restorePosition(offset);
+        }else markFavorite(star,name);
+    }
+
+    private void monsterFilters(LinearLayout parent,Runnable changed){
+        for(int i=0;i<Bestiary.LABELS.length;i++){
+            String[] options=beasts.options[i];
+            multiFilter(parent,Bestiary.LABELS[i],options,sequentialIds(options.length),beasts.filters.get(i),changed);
+        }
+    }
+
+    private void monsterCatalog(){
+        selectedTab=4;
+        start("Справочник  /  D&D 2024","Бестиарий","");
+        if(allBeasts==null){
+            JSONArray index=readAsset("bestiary/index.json");
+            allBeasts=new Bestiary(index);
+            savedBeasts=new Bestiary(index);
+            readFavorites();
+            favoritesOnly=!favoriteNames.isEmpty();
+        }
+        beasts=favoritesOnly?savedBeasts:allBeasts;
+        monsterTabs();
+        space(body,6);
+        if(!favoritesOnly){
+            monsterFilters(body,()->{});
+            filterActions();
+        }
+        space(body,10);
+        spellResults=column();
+        body.addView(spellResults);
+        renderMonsters();
+        addSpellSearch();
+        nav();
+        overlaySpellChrome();
+    }
+
+    private void searchMonsters(){
+        renderMonsters();
+        if(beasts.query.isEmpty())return;
+        ThemedScrollView scroll=(ThemedScrollView)body.getParent();
+        // Leave the first match below the floating filter button, even with the keyboard open.
+        scroll.restorePosition(spellResults.getTop()+dp(8));
+    }
+
+    private void renderMonsters(){
+        ThemedScrollView scroll=(ThemedScrollView)body.getParent();
+        scroll.cancelRestore();
+        scroll.scrollTo(0,0);
+        beasts.update(favoritesOnly?favoriteNames:null);
+        spellResults.removeAllViews();
+        if(favoritesOnly&&favoriteNames.isEmpty()){
+            guideParagraph(spellResults,"В избранном пока нет существ. Откройте «Все существа» и нажмите ☆ рядом с нужным названием.");
+            return;
+        }
+        LinearLayout summary=new LinearLayout(this);
+        summary.setGravity(Gravity.CENTER_VERTICAL);
+        summary.addView(text("НАЙДЕНО: "+beasts.visible.size(),12,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));
+        if(favoritesOnly){
+            ImageView sort=new ImageView(this);
+            sort.setImageResource(R.drawable.ic_sort);
+            sort.setColorFilter(GOLD);
+            sort.setBackground(shape(PANEL,6));
+            sort.setScaleType(ImageView.ScaleType.CENTER);
+            sort.setContentDescription("Сортировка и группировка");
+            sort.setOnClickListener(v->sortPopup());
+            summary.addView(sort,new LinearLayout.LayoutParams(dp(48),dp(42)));
+        }
+        spellResults.addView(summary);
+        space(spellResults,10);
+        if(beasts.visible.isEmpty())guideParagraph(spellResults,favoritesOnly?"В избранном нет совпадений. Измените запрос.":"Существ не найдено. Измените запрос или фильтры.");
+        appendMonsters();
+    }
+
+    private String habitats(JSONObject monster){
+        JSONArray arr=monster.optJSONArray("hab");
+        java.util.ArrayList<String> names=new java.util.ArrayList<>();
+        for(int i=0;i<arr.length();i++){
+            String h=arr.optString(i);
+            names.add(h.equals("Планы")&&monster.has("plane")?monster.optString("plane"):h);
+        }
+        return android.text.TextUtils.join(", ",names);
+    }
+
+    private void appendMonsters(){
+        int end=Math.min(beasts.drawn+20,beasts.visible.size());
+        while(beasts.drawn<end){
+            JSONObject m=beasts.visible.get(beasts.drawn++);
+            String group=beasts.heading(m);
+            if(!group.equals(beasts.lastGroup)){
+                beasts.lastGroup=group;
+                spellResults.addView(text(group.toUpperCase(java.util.Locale.ROOT),13,GOLD,true));
+                space(spellResults,7);
+            }
+            LinearLayout row=new LinearLayout(this);
+            String type=m.optString("type");
+            int ink=Seals.school(type,paper(),GOLD);
+            int tint=Color.rgb((Color.red(PANEL)*94+Color.red(ink)*6)/100,
+                    (Color.green(PANEL)*94+Color.green(ink)*6)/100,
+                    (Color.blue(PANEL)*94+Color.blue(ink)*6)/100);
+            GradientDrawable surface=shape(tint,10);
+            surface.setStroke(dp(1),(ink&0xffffff)|0x55000000);
+            row.setBackground(surface);
+            row.setPadding(dp(7),dp(8),dp(2),dp(8));
+            ImageView icon=new ImageView(this);
+            icon.setImageResource(Seals.icon(type));
+            icon.setColorFilter(ink);
+            icon.setPadding(0,0,dp(6),0);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(icon,new LinearLayout.LayoutParams(dp(39),dp(33)));
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout info=column();
+            info.setPadding(0,0,dp(5),0);
+            info.addView(text(m.optString("name"),16,TEXT,true));
+            space(info,4);
+            info.addView(text(beasts.label(m,2)+"  ·  "+beasts.label(m,3),12,ink,false));
+            row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            TextView cr=text("КО "+m.optString("cr"),13,GOLD,true);
+            cr.setBackground(shape(HEADER,6));
+            cr.setGravity(Gravity.CENTER);
+            row.addView(cr,new LinearLayout.LayoutParams(dp(64),dp(34)));
+            pressAnimation(row);
+            String name=m.optString("name");
+            TextView star=text("",25,GOLD,false);
+            star.setGravity(Gravity.CENTER);
+            markFavorite(star,name);
+            star.setOnClickListener(v->toggleMonster(name,star));
+            row.addView(star,new LinearLayout.LayoutParams(dp(46),dp(48)));
+            row.setOnClickListener(v->monsterDetail(m,star));
+            spellResults.addView(row);
+            space(spellResults,8);
+        }
+    }
+
+    private void monsterDetail(JSONObject m,TextView star){
+        int id=m.optInt("id");
+        JSONObject record=readAsset("bestiary/"+(id/20)+".json").optJSONObject(id%20);
+        if(record==null){showInfo("Бестиарий","Не удалось загрузить карточку.");return;}
+        JSONArray parts=record.optJSONArray("parts"),stats=record.optJSONArray("stats");
+        LinearLayout panel=column(),info=column();
+        Dialog dialog=panelDialog(m.optString("name"),panel);
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(info);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(540),(int)(getResources().getDisplayMetrics().heightPixels*.57f))));
+        String type=m.optString("type");
+        TextView meta=text(parts.optString(0),14,Seals.school(type,paper(),GOLD),true);
+        sealOption(meta,type,false);
+        info.addView(meta);
+        space(info,6);
+        info.addView(text(habitats(m),13,MUTED,false));
+        space(info,12);
+        LinearLayout badges=new LinearLayout(this);
+        info.addView(badges);
+        for(String value:new String[]{parts.optString(1),"ПЗ "+parts.optString(3).split(" ")[1],"КО "+m.optString("cr")}){
+            TextView badge=text(value,15,GOLD,true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(shape(HEADER,6));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(38),1);
+            lp.setMargins(dp(2),0,dp(2),0);
+            badges.addView(badge,lp);
+        }
+        space(info,10);
+        for(int i=2;i<=4;i++)info.addView(text(parts.optString(i),14,TEXT,false));
+        space(info,10);
+        String[] names={"Хар-ка","СИЛ","ЛОВ","ТЕЛ","ИНТ","МДР","ХАР"};
+        String[] labels={"","Знач.","Мод.","Спас."};
+        for(int r=0;r<4;r++){
+            LinearLayout line=new LinearLayout(this);
+            if(r%2==0)line.setBackground(shape(HEADER,4));
+            for(int c=0;c<7;c++){
+                String value=r==0?names[c]:c==0?labels[r]:stats.optJSONArray(c-1).optString(r-1);
+                TextView cell=text(value,r==0||c==0?11:13,r==0||c==0?GOLD:TEXT,r<=1);
+                cell.setGravity(Gravity.CENTER);
+                line.addView(cell,new LinearLayout.LayoutParams(0,dp(28),c==0?1.38f:1f));
+            }
+            info.addView(line);
+        }
+        for(int i=5;i<parts.length();i++){
+            String line=parts.optString(i);
+            boolean title=line.startsWith("#");
+            space(info,title?15:8);
+            TextView entry=text("",title?17:14,title?GOLD:TEXT,title);
+            if(paper()&&title)entry.setTypeface(bookFonts().heading);
+            entry.setLineSpacing(dp(2),1f);
+            entry.setText(title?line.substring(1):markdown(line));
+            if(!title)linkTerms(entry);
+            info.addView(entry);
+        }
+        space(panel,12);
+        String name=m.optString("name");
+        favoriteActions(panel,dialog,favoriteNames.contains(name),()->toggleMonster(name,star));
+        showDialog(dialog);
+    }
+
+    private void favoriteActions(LinearLayout panel,Dialog dialog,boolean saved,Runnable toggle){
+        LinearLayout actions=new LinearLayout(this);
+        actions.addView(button(saved?"★  Убрать":"☆  В избранное",()->{
+            dialog.dismiss();
+            toggle.run();
+        },false),new LinearLayout.LayoutParams(0,dp(48),1.25f));
+        LinearLayout.LayoutParams close=new LinearLayout.LayoutParams(0,dp(48),1);
+        close.leftMargin=dp(6);
+        actions.addView(button("Закрыть",dialog::dismiss,true),close);
+        panel.addView(actions);
+    }
+
     private void spellCatalog(){selectedTab=1;loadSpells();defaultClassFilter();start("Справочник  /  D&D 2024","Заклинания","Книга игрока 2024 · русский текст");((TextView)headingRow.getChildAt(0)).setTextSize(23);View headerGap=root.getChildAt(root.indexOfChild((View)body.getParent())-1);headerGap.getLayoutParams().height=dp(8); LinearLayout spellSwitch=new LinearLayout(this);TextView all=button("Все заклинания",()->switchSpellList(false),!mySpells),mine=button("Мои заклинания",()->switchSpellList(true),mySpells);spellSwitch.addView(mine,new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams allP=new LinearLayout.LayoutParams(0,dp(42),1);allP.setMargins(dp(6),0,0,0);spellSwitch.addView(all,allP);root.addView(spellSwitch,root.indexOfChild((View)body.getParent()));if(!mySpells){multiFilter(body,"КЛАСС",classFilters,sequentialIds(classFilters.length),selectedClasses,()->{selectedSubclasses.removeIf(n->n==5?!selectedClasses.contains(3):!selectedClasses.contains(4));});if(selectedClasses.contains(3)||selectedClasses.contains(4)){java.util.ArrayList<String> names=new java.util.ArrayList<>();java.util.ArrayList<Integer> keys=new java.util.ArrayList<>();names.add("Все подклассы");keys.add(0);if(selectedClasses.contains(4))for(int i=1;i<paladinSubclasses.length;i++){names.add(paladinSubclasses[i]);keys.add(i);}if(selectedClasses.contains(3)){names.add("Круг луны");keys.add(5);}int[] ids=new int[keys.size()];for(int i=0;i<ids.length;i++)ids[i]=keys.get(i);multiFilter(body,"ПОДКЛАСС · СПЕЦИАЛЬНЫЕ ЗАКЛИНАНИЯ",names.toArray(new String[0]),ids,selectedSubclasses,()->{});body.addView(text("Другие подклассы пока не добавлены",12,MUTED,false));space(body,10);}else if(!selectedClasses.isEmpty()){body.addView(text("Заклинания подклассов этих классов пока не добавлены",12,MUTED,false));space(body,12);}multiFilter(body,"УРОВЕНЬ",levelFilters,sequentialIds(levelFilters.length),selectedLevels,()->{});multiFilter(body,"ШКОЛА",schoolFilters,sequentialIds(schoolFilters.length),selectedSchools,()->{});filterActions();}if(mySpells&&hasPactTome()){TextView tome=button("Книга теней · изменить выбор",this::editPactTome,false);tome.setTextSize(12);body.addView(tome,new LinearLayout.LayoutParams(-1,dp(42)));space(body,7);}space(body,14);spellResults=column();body.addView(spellResults);renderSpellResults();addSpellSearch();nav();overlaySpellChrome();}
     private void renderSpellResults(){spellResults.removeAllViews();visibleSpells.clear();spellDrawn=0;personalExtrasDrawn=false;lastSpellGroup=null;String query=spellQuery.toLowerCase(java.util.Locale.ROOT);for(int i=0;i<spellData.length();i++){JSONObject spell=spellData.optJSONObject(i);if(spell!=null&&(mySpells?hasCharacterSpell(spell.optString("name")):matchesSpell(spell))&&(query.isEmpty()||spell.optString("name").toLowerCase(java.util.Locale.ROOT).contains(query)))visibleSpells.add(spell);}visibleSpells.sort((a,b)->{int result=mySpells?compareSpell(a,b,1):(groupBy==0?0:compareSpell(a,b,groupBy));if(result==0)result=compareSpell(a,b,mySpells?0:sortBy);return result==0?compareSpell(a,b,0):result;});spellResults.addView(text("НАЙДЕНО: "+visibleSpells.size(),11,GOLD,true));space(spellResults,10);if(visibleSpells.isEmpty())spellResults.addView(text(mySpells?(current==null?"Выберите персонажа, чтобы увидеть его заклинания.":"Добавленных заклинаний пока нет."):"По этим фильтрам заклинаний не найдено.",14,MUTED,false));appendSpells();}
     private void appendPersonalExtras(){if(personalExtrasDrawn)return;personalExtrasDrawn=true;String query=spellQuery.toLowerCase(java.util.Locale.ROOT);if(mySpells&&current!=null){JSONArray personal=current.optJSONArray("spells");if(personal!=null)for(int i=0;i<personal.length();i++){JSONObject item=personal.optJSONObject(i);if(item==null)continue;String name=item.optString("catalogName",item.optString("title"));if(!item.optBoolean("unresolved")&&findSpell(name)!=null)continue;if(!query.isEmpty()&&!name.toLowerCase(java.util.Locale.ROOT).contains(query))continue;final int index=i;TextView unknown=button(name+"  ·  нет в справочнике",()->{if(item.optBoolean("unresolved"))resolveImportedSpell(item);else showItem(item,personal,index);},false);spellResults.addView(unknown);space(spellResults,7);}}}
-    private void appendSpells(){int end=Math.min(spellDrawn+20,visibleSpells.size());while(spellDrawn<end){JSONObject spell=visibleSpells.get(spellDrawn++);if(mySpells||groupBy>0){String group=(mySpells||groupBy==1)?(spell.optInt("level")==0?"Заговоры":spell.optInt("level")+" уровень"):schoolName(spell.optString("school"));if(!group.equals(lastSpellGroup)){spellResults.addView(text(group.toUpperCase(),12,GOLD,true));space(spellResults,8);lastSpellGroup=group;}}String name=spell.optString("name");int level=spell.optInt("level");JSONObject bookSpell=managedBookSpell(name);String bookLabel=bookSpell==null?"":("prepared".equals(bookSpell.optString("list"))?"  ·  Подготовлено":"  ·  В книге");String subtitle=(level==0?"Заговор":level+" уровень")+"  ·  "+schoolName(spell.optString("school"))+(effects().spells.containsKey(name)?"  ·  ✓ "+effects().spells.get(name):bookSpell!=null?bookLabel:hasCharacterSpell(name)?"  ·  ✓ Добавлено":"");android.text.SpannableString label=new android.text.SpannableString(name+"\n"+subtitle);label.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),0,name.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.ForegroundColorSpan(Seals.school(spell.optString("school"),paper(),MUTED)),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.RelativeSizeSpan(.75f),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);TextView c=text("",16,TEXT,false);c.setText(label);c.setPadding(dp(15),dp(13),dp(70),dp(13));c.setMinHeight(dp(70));c.setGravity(Gravity.CENTER_VERTICAL);
+    private void appendSpells(){int end=Math.min(spellDrawn+20,visibleSpells.size());while(spellDrawn<end){JSONObject spell=visibleSpells.get(spellDrawn++);if(mySpells||groupBy>0){String group=(mySpells||groupBy==1)?(spell.optInt("level")==0?"Заговоры":spell.optInt("level")+" уровень"):schoolName(spell.optString("school"));if(!group.equals(lastSpellGroup)){spellResults.addView(text(group.toUpperCase(),12,GOLD,true));space(spellResults,8);lastSpellGroup=group;}}String name=spell.optString("name");int level=spell.optInt("level");JSONObject bookSpell=managedBookSpell(name);String bookLabel=bookSpell==null?"":("prepared".equals(bookSpell.optString("list"))?"  ·  Подготовлено":"  ·  В книге");String subtitle=(level==0?"Заговор":level+" уровень")+"  ·  "+schoolName(spell.optString("school"))+(effects().spells.containsKey(name)?"  ·  ✓ "+effects().spells.get(name):bookSpell!=null?bookLabel:hasCharacterSpell(name)?"  ·  ✓ Добавлено":"");android.text.SpannableString label=new android.text.SpannableString(name+"\n"+subtitle);label.setSpan(paper()?new BookFonts.FaceSpan(bookFonts().heading):new android.text.style.StyleSpan(Typeface.BOLD),0,name.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.ForegroundColorSpan(Seals.school(spell.optString("school"),paper(),MUTED)),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.RelativeSizeSpan(.75f),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);TextView c=text("",16,TEXT,false);c.setText(label);c.setPadding(dp(15),dp(13),dp(70),dp(13));c.setMinHeight(dp(70));c.setGravity(Gravity.CENTER_VERTICAL);
         c.setLineSpacing(dp(4),1f);seal(c,spell.optString("school"),PANEL,46,12,false);LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,0,0,dp(10));spellResults.addView(c,params);pressAnimation(c);c.setOnClickListener(v->spellDetail(spell));}if(mySpells&&spellDrawn>=visibleSpells.size())appendPersonalExtras();}
-    private void addSpellSearch(){root.setFocusableInTouchMode(true);root.requestFocus();ScrollView scroll=(ScrollView)body.getParent();int index=root.indexOfChild(scroll);root.removeView(scroll);FrameLayout layer=new FrameLayout(this);LinearLayout content=column();TextView quick=button("☰  Фильтры",this::quickFilters,false);quick.setTextSize(13);quick.setPadding(dp(8),0,dp(8),0);quick.setContentDescription("Открыть фильтры");quick.setAlpha(0f);quick.setTranslationY(-dp(6));quick.setEnabled(false);content.addView(quick,new LinearLayout.LayoutParams(-1,dp(36)));content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));layer.addView(content,new FrameLayout.LayoutParams(-1,-1));final boolean[] shown={false};scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(y+scroll.getHeight()>=body.getHeight()-dp(450))appendSpells();boolean shouldShow=!mySpells&&y>=spellResults.getTop();if(shown[0]==shouldShow)return;shown[0]=shouldShow;quick.animate().cancel();quick.setEnabled(shouldShow);if(shouldShow)quick.setVisibility(View.VISIBLE);quick.animate().alpha(shouldShow?1f:0f).setDuration(180).withEndAction(()->{if(!shown[0])quick.setVisibility(View.INVISIBLE);}).start();});LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM);position.rightMargin=dp(25);layer.addView(bar,position);root.addView(layer,index,new LinearLayout.LayoutParams(-1,0,1));space(body,52);renderSearchBar(bar,false);}
+    private void addSpellSearch(){root.setFocusableInTouchMode(true);root.requestFocus();ScrollView scroll=(ScrollView)body.getParent();int index=root.indexOfChild(scroll);root.removeView(scroll);FrameLayout layer=new FrameLayout(this);LinearLayout content=column();TextView quick=button("☰  Фильтры",this::quickFilters,false);quick.setTextSize(13);quick.setPadding(dp(8),0,dp(8),0);quick.setContentDescription("Открыть фильтры");quick.setAlpha(0f);quick.setTranslationY(-dp(6));quick.setEnabled(false);content.addView(quick,new LinearLayout.LayoutParams(-1,dp(36)));content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));layer.addView(content,new FrameLayout.LayoutParams(-1,-1));final boolean[] shown={false};scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(y+scroll.getHeight()>=body.getHeight()-dp(450)){if(selectedTab==4)appendMonsters();else appendSpells();}boolean shouldShow=(selectedTab==4?!favoritesOnly:!mySpells)&&y>=spellResults.getTop();if(shown[0]==shouldShow)return;shown[0]=shouldShow;quick.animate().cancel();quick.setEnabled(shouldShow);if(shouldShow)quick.setVisibility(View.VISIBLE);quick.animate().alpha(shouldShow?1f:0f).setDuration(180).withEndAction(()->{if(!shown[0])quick.setVisibility(View.INVISIBLE);}).start();});LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM);position.rightMargin=dp(25);layer.addView(bar,position);root.addView(layer,index,new LinearLayout.LayoutParams(-1,0,1));space(body,52);renderSearchBar(bar,false);}
     private void overlaySpellChrome(){ScrollView scroll=(ScrollView)body.getParent();LinearLayout oldContent=(LinearLayout)scroll.getParent();FrameLayout layer=(FrameLayout)oldContent.getParent();View quick=oldContent.getChildAt(0);LinearLayout header=column();while(root.indexOfChild(layer)>0){View child=root.getChildAt(0);root.removeViewAt(0);header.addView(child);}root.removeView(layer);root.removeView(navigation);oldContent.removeView(quick);oldContent.removeView(scroll);layer.removeView(oldContent);layer.addView(scroll,0,new FrameLayout.LayoutParams(-1,-1));quick.setVisibility(View.INVISIBLE);header.setPadding(0,0,0,dp(10));header.setBackgroundColor((BG&0x00ffffff)|(paper()?0xe3000000:0xe0000000));header.setClickable(true);navigation.setBackgroundColor((BG&0x00ffffff)|(paper()?0xd8000000:0xbf000000));navigation.setClickable(true);FrameLayout screen=new FrameLayout(this);FrameLayout.LayoutParams overlayParams=new FrameLayout.LayoutParams(-1,-1);
         boolean compact=getResources().getConfiguration().screenHeightDp<660;
         screen.addView(layer,overlayParams);
@@ -2147,21 +3946,21 @@ public class MainActivity extends Activity {
         headParams.rightMargin=navParams.rightMargin=quickParams.rightMargin=dp(10);
         screen.addView(header,headParams);screen.addView(navigation,navParams);screen.addView(quick,quickParams);
         LinearLayout.LayoutParams screenParams=new LinearLayout.LayoutParams(-1,0,1);
-        screenParams.rightMargin=-dp(10);root.addView(screen,screenParams);scroll.setClipToPadding(false);screen.post(()->{int top=header.getHeight(),bottom=navigation.getHeight();quick.setY(top);scroll.setPadding(0,top,dp(10),bottom);if(compact){
+        screenParams.rightMargin=-dp(10);root.addView(screen,screenParams);scroll.setClipToPadding(false);screen.post(()->{if(!screen.isAttachedToWindow()||scroll.getChildAt(0)!=body)return;int top=header.getHeight(),bottom=navigation.getHeight();quick.setY(top);scroll.setPadding(0,top,dp(10),bottom);if(compact){
             FrameLayout.LayoutParams small=(FrameLayout.LayoutParams)scroll.getLayoutParams();
             small.bottomMargin=bottom+dp(50);
             scroll.setLayoutParams(small);
             scroll.setPadding(0,top,dp(10),0);
         }
         View searchBar=layer.getChildAt(1);FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)searchBar.getLayoutParams();p.bottomMargin=bottom;searchBar.setLayoutParams(p);});}
-    private void renderSearchBar(LinearLayout bar,boolean focus){bar.removeAllViews();if(searchExpanded){EditText search=new EditText(this);search.setSingleLine(true);search.setTextSize(14);search.setTextColor(0xff252a2a);search.setHintTextColor(0xff5d624f);search.setHint("Поиск заклинания");search.setContentDescription("Поиск заклинаний");search.setPadding(dp(14),dp(6),dp(14),dp(6));search.setBackground(shape(0xffe1d09a,6));search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);search.setText(spellQuery);search.setSelection(search.length());bar.addView(search,new LinearLayout.LayoutParams(0,-1,1));TextView clear=searchClear(search,0xff343b31);clear.setBackground(shape(0xffe1d09a,6));LinearLayout.LayoutParams clearParams=new LinearLayout.LayoutParams(dp(42),dp(46));clearParams.setMargins(dp(4),0,0,0);bar.addView(clear,clearParams);TextView close=text("⌄",24,0xff343b31,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Свернуть поиск");close.setBackground(shape(0xffe1d09a,6));LinearLayout.LayoutParams closeParams=new LinearLayout.LayoutParams(dp(46),dp(46));closeParams.setMargins(dp(6),0,0,0);bar.addView(close,closeParams);pressAnimation(close);close.setOnClickListener(v->{((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);searchExpanded=false;renderSearchBar(bar,false);});search.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);search.clearFocus();return true;}return false;});search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){spellQuery=s.toString().trim();if(pendingSearch!=null)searchHandler.removeCallbacks(pendingSearch);LinearLayout target=spellResults;pendingSearch=()->{if(target==spellResults&&target.isAttachedToWindow()&&selectedTab==1)renderSpellResults();};searchHandler.postDelayed(pendingSearch,180);}public void afterTextChanged(android.text.Editable e){}});if(focus){search.requestFocus();search.post(()->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}}else{ImageView icon=new ImageView(this);icon.setImageResource(ru.tavern.dnd.R.drawable.ic_search);icon.setScaleType(ImageView.ScaleType.CENTER);if(paper())icon.setColorFilter(GOLD);icon.setBackground(shape(paper()?HEADER:0xeb564d32,6));icon.setContentDescription("Открыть поиск заклинаний");pressAnimation(icon);icon.setOnClickListener(v->{searchExpanded=true;renderSearchBar(bar,true);});bar.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));}}
+    private void renderSearchBar(LinearLayout bar,boolean focus){boolean monsters=selectedTab==4;bar.removeAllViews();if(monsters?beasts.expanded:searchExpanded){EditText search=inputField();search.setSingleLine(true);search.setTextSize(14);search.setTextColor(0xff252a2a);search.setHintTextColor(0xff5d624f);search.setHint(monsters?"Поиск существа":"Поиск заклинания");search.setContentDescription(monsters?"Поиск существ":"Поиск заклинаний");search.setPadding(dp(14),dp(6),dp(14),dp(6));search.setBackground(shape(0xffe1d09a,6));search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);search.setText(monsters?beasts.query:spellQuery);search.setSelection(search.length());bar.addView(search,new LinearLayout.LayoutParams(0,-1,1));TextView clear=searchClear(search,0xff343b31);clear.setBackground(shape(0xffe1d09a,6));LinearLayout.LayoutParams clearParams=new LinearLayout.LayoutParams(dp(42),dp(46));clearParams.setMargins(dp(4),0,0,0);bar.addView(clear,clearParams);TextView close=text("⌄",24,0xff343b31,false);close.setGravity(Gravity.CENTER);close.setContentDescription("Свернуть поиск");close.setBackground(shape(0xffe1d09a,6));LinearLayout.LayoutParams closeParams=new LinearLayout.LayoutParams(dp(46),dp(46));closeParams.setMargins(dp(6),0,0,0);bar.addView(close,closeParams);pressAnimation(close);close.setOnClickListener(v->{((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);if(monsters)beasts.expanded=false;else searchExpanded=false;renderSearchBar(bar,false);});search.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_DONE){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(),0);search.clearFocus();return true;}return false;});search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(monsters)beasts.query=s.toString().trim();else spellQuery=s.toString().trim();if(pendingSearch!=null)searchHandler.removeCallbacks(pendingSearch);LinearLayout target=spellResults;pendingSearch=()->{pendingSearch=null;if(target==spellResults&&target.isAttachedToWindow()){if(selectedTab==1)renderSpellResults();else if(selectedTab==4)searchMonsters();}};searchHandler.postDelayed(pendingSearch,180);}public void afterTextChanged(android.text.Editable e){}});if(focus){search.requestFocus();search.post(()->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(search,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));}}else{ImageView icon=new ImageView(this);icon.setImageResource(ru.tavern.dnd.R.drawable.ic_search);icon.setScaleType(ImageView.ScaleType.CENTER);if(paper())icon.setColorFilter(GOLD);icon.setBackground(shape(paper()?HEADER:0xeb564d32,6));icon.setContentDescription(monsters?"Открыть поиск существ":"Открыть поиск заклинаний");pressAnimation(icon);icon.setOnClickListener(v->{if(monsters)beasts.expanded=true;else searchExpanded=true;renderSearchBar(bar,true);});bar.addView(icon,new LinearLayout.LayoutParams(dp(46),dp(46)));}}
     private void spellProperty(LinearLayout parent,String label,String value){ LinearLayout box=column(); box.setPadding(dp(9),dp(10),dp(9),dp(10)); box.setBackground(shape(HEADER,6)); box.addView(text(label,11,GOLD,true)); space(box,5); box.addView(text(value.isEmpty()?"—":value,13,TEXT,false)); LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMargins(dp(3),0,dp(3),0);parent.addView(box,params); }
     private void componentHint(View anchor,String symbol,String material){String label,description;switch(symbol){case "В":label="Вербальный компонент";description="Для сотворения нужны слова заклинания, произнесённые вслух.";break;case "С":label="Соматический компонент";description="Для сотворения нужны жесты рукой.";break;default:label="Материальный компонент";description="Для сотворения нужны указанные материалы или подходящий фокус, если правила это допускают.";if(!material.isEmpty())description+="\n\n"+material;break;}LinearLayout panel=column();panel.setPadding(dp(14),dp(12),dp(14),dp(12));panel.setBackground(shape(PANEL,8));panel.addView(text(label,14,GOLD,true));space(panel,6);panel.addView(text(description,13,TEXT,false));PopupWindow popup=new PopupWindow(panel,Math.min(dp(280),getResources().getDisplayMetrics().widthPixels-dp(48)),WindowManager.LayoutParams.WRAP_CONTENT,true);popup.setBackgroundDrawable(shape(PANEL,8));popup.setOutsideTouchable(true);popup.setElevation(dp(8));popup.showAsDropDown(anchor,0,dp(4));}
     private void spellComponents(LinearLayout parent,String value){LinearLayout box=column();box.setPadding(dp(9),dp(10),dp(9),dp(10));box.setBackground(shape(HEADER,6));box.addView(text("КОМПОНЕНТЫ",11,GOLD,true));space(box,5);String[] parts=value.split("\\(",2);String flags=parts[0];String material=parts.length>1?parts[1].replaceFirst("\\)\\s*$","").trim():"";LinearLayout chips=new LinearLayout(this);box.addView(chips);for(String symbol:new String[]{"В","С","М"}){if(!java.util.regex.Pattern.compile("(?<![А-ЯЁ])"+symbol+"(?![А-ЯЁ])").matcher(flags).find())continue;TextView chip=text(symbol,13,TEXT,true);chip.setGravity(Gravity.CENTER);chip.setBackground(shape(PRIMARY,5));chip.setContentDescription(symbol+" — описание компонента");LinearLayout.LayoutParams chipParams=new LinearLayout.LayoutParams(dp(32),dp(32));chipParams.setMargins(0,0,dp(5),0);chips.addView(chip,chipParams);chip.setOnClickListener(v->componentHint(chip,symbol,material));}if(chips.getChildCount()==0)box.addView(text(value.isEmpty()?"—":value,13,TEXT,false));else if(!material.isEmpty()){space(box,6);box.addView(text(material,12,MUTED,false));}LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);params.setMargins(dp(3),0,dp(3),0);parent.addView(box,params);}
     private String formatSpellDescription(String original){String[] sentences=original.trim().split("(?<=[.!?])\\s+(?=[А-ЯЁ«])");StringBuilder formatted=new StringBuilder();int inParagraph=0;for(String sentence:sentences){boolean section=sentence.startsWith("Использование ячейки большего уровня.")||sentence.startsWith("Усиление заговора.");if(formatted.length()>0){if(section||inParagraph>=2){formatted.append("\n\n");inParagraph=0;}else formatted.append(' ');}formatted.append(sentence);inParagraph++;}return formatted.toString();}
     private CharSequence markdown(String source){android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder();String[] lines=source.split("\n",-1);for(int lineIndex=0;lineIndex<lines.length;lineIndex++){String line=lines[lineIndex];boolean heading=line.matches("^#{1,3}\\s+.*");if(heading)line=line.replaceFirst("^#{1,3}\\s+","");if(line.matches("^\\s*[-*]\\s+.*"))line=line.replaceFirst("^\\s*[-*]\\s+","• ");int start=out.length();java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\*\\*(.+?)\\*\\*|__(.+?)__|(?<!\\*)\\*([^*]+)\\*(?!\\*)|_([^_]+)_").matcher(line);int last=0;while(m.find()){out.append(line.substring(last,m.start()));String value=m.group(1)!=null?m.group(1):m.group(2)!=null?m.group(2):m.group(3)!=null?m.group(3):m.group(4);int spanStart=out.length();out.append(value);out.setSpan(new android.text.style.StyleSpan(m.group(1)!=null||m.group(2)!=null?Typeface.BOLD:Typeface.ITALIC),spanStart,out.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);last=m.end();}out.append(line.substring(last));if(heading)out.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,out.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);if(lineIndex<lines.length-1)out.append('\n');}java.util.regex.Matcher headings=java.util.regex.Pattern.compile("(?:Использование ячейки большего уровня|Усиление заговора)\\.").matcher(out);while(headings.find())out.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),headings.start(),headings.end(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);return out;}
     private CharSequence colorSpellDescription(String source){android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder(markdown(source));String[] words={"огн[её]м|огненн[а-яё]*","кислот[а-яё]*","психическ[а-яё]* энергие[йю]|психическ[а-яё]* урон[а-яё]*","холод[а-яё]*","электричеств[а-яё]*","яд[а-яё]*","некротическ[а-яё]* энергие[йю]|некротическ[а-яё]* урон[а-яё]*","излучени[а-яё]*","звуком|звуков[а-яё]*|громом","чистой силой|силов[а-яё]* урон[а-яё]*","дробящ[а-яё]*|колющ[а-яё]*|рубящ[а-яё]*"};int[] colors=paper()?new int[]{0xffa32d10,0xff487200,0xffa2186a,0xff076a82,0xff1555b0,0xff12613a,0xff096560,0xff875c00,0xff405d79,0xff72339d,0xff624834}:new int[]{0xffff935c,0xffb6f55d,0xffff83d8,0xffa6e7ff,0xff70b7ff,0xff5dce8c,0xff78d3ca,0xffffd66b,0xffadc8dc,0xffd8a4ff,0xffd0c6b7};for(int i=0;i<words.length;i++){java.util.regex.Matcher m=java.util.regex.Pattern.compile(words[i],java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE).matcher(out);while(m.find()){int a=Math.max(0,m.start()-45),b=Math.min(out.length(),m.end()+30);String context=out.subSequence(a,b).toString().toLowerCase(java.util.Locale.ROOT);if(context.contains("урон")){int start=m.start(),end=m.end();String before=out.subSequence(Math.max(0,start-48),start).toString();java.util.regex.Matcher damage=java.util.regex.Pattern.compile("(?iu)(?:\\d+\\s*[кk]\\s*\\d+(?:\\s*[+−-]\\s*\\d+)?|\\d+)\\s+урон[а-яё]*\\s*$").matcher(before);if(damage.find())start=Math.max(0,m.start()-48)+damage.start();else{damage=java.util.regex.Pattern.compile("(?iu)(?:\\d+\\s*[кk]\\s*\\d+(?:\\s*[+−-]\\s*\\d+)?|\\d+)\\s*$").matcher(before);java.util.regex.Matcher after=java.util.regex.Pattern.compile("(?iu)^\\s+урон[а-яё]*").matcher(out.subSequence(end,Math.min(out.length(),end+20)));if(damage.find()&&after.find()){start=Math.max(0,m.start()-48)+damage.start();end+=after.end();}}out.setSpan(new android.text.style.ForegroundColorSpan(colors[i]),start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}}}return out;}
-    private void spellDetail(JSONObject spell){LinearLayout content=column();LinearLayout details=column();TextView meta=text(spell.optString("metaRu"),14,Seals.school(spell.optString("school"),paper(),GOLD),true);sealOption(meta,spell.optString("school"),false);details.addView(meta);space(details,12);LinearLayout row1=new LinearLayout(this);details.addView(row1);spellProperty(row1,"ВРЕМЯ",spell.optString("casting"));spellProperty(row1,"ДИСТАНЦИЯ",spell.optString("rangeRu"));space(details,6);LinearLayout row2=new LinearLayout(this);details.addView(row2);spellComponents(row2,spell.optString("componentsRu"));spellProperty(row2,"ДЛИТЕЛЬНОСТЬ",spell.optString("durationRu"));space(details,14);details.addView(text("ОПИСАНИЕ",11,GOLD,true));space(details,7);TextView description=text("",14,TEXT,false);String raw=spell.optString("descriptionRu");description.setText(colorSpellDescription(raw.contains("\n")?raw:formatSpellDescription(raw)));description.setLineSpacing(dp(3),1f);details.addView(description);ScrollView scroll=new ScrollView(this);scroll.addView(details);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(360)));space(content,12);Dialog dialog=panelDialog(spell.optString("name"),content);if(current!=null){String name=spell.optString("name");boolean granted=grantedSpell(name),added=characterSpellIndex(name)>=0;JSONObject bookItem=managedBookSpell(name);TextView add=button(granted?(effects().spells.containsKey(name)?"От особенности · "+effects().spells.get(name):grantedClassSpell(name)?"Получено от класса":"Получено от подкласса"):bookItem!=null?"Убрать из книги":added?"✓ Добавлено · убрать":isManagedWizard()&&spell.optInt("level",0)>0?"＋ Добавить в книгу":"＋ Добавить персонажу",()->{toggleCharacterSpell(spell);dialog.dismiss();if(selectedTab==1)refreshCatalog();else if(selectedTab==0)sheet();},!added&&!granted);if(granted){
+    private void spellDetail(JSONObject spell){LinearLayout content=column();LinearLayout details=column();TextView meta=text(spell.optString("metaRu"),14,Seals.school(spell.optString("school"),paper(),GOLD),true);sealOption(meta,spell.optString("school"),false);details.addView(meta);space(details,12);LinearLayout row1=new LinearLayout(this);details.addView(row1);spellProperty(row1,"ВРЕМЯ",spell.optString("casting"));spellProperty(row1,"ДИСТАНЦИЯ",spell.optString("rangeRu"));space(details,6);LinearLayout row2=new LinearLayout(this);details.addView(row2);spellComponents(row2,spell.optString("componentsRu"));spellProperty(row2,"ДЛИТЕЛЬНОСТЬ",spell.optString("durationRu"));space(details,14);details.addView(text("ОПИСАНИЕ",11,GOLD,true));space(details,7);TextView description=text("",14,TEXT,false);String raw=spell.optString("descriptionRu");description.setText(colorSpellDescription(raw.contains("\n")?raw:formatSpellDescription(raw)));linkTerms(description);description.setLineSpacing(dp(3),1f);details.addView(description);ScrollView scroll=new ScrollView(this);scroll.addView(details);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(360)));space(content,12);Dialog dialog=panelDialog(spell.optString("name"),content);if(current!=null){String name=spell.optString("name");boolean granted=grantedSpell(name),added=characterSpellIndex(name)>=0;JSONObject bookItem=managedBookSpell(name);TextView add=button(granted?(effects().spells.containsKey(name)?"От особенности · "+effects().spells.get(name):grantedClassSpell(name)?"Получено от класса":"Получено от подкласса"):bookItem!=null?"Убрать из книги":added?"✓ Добавлено · убрать":isManagedWizard()&&spell.optInt("level",0)>0?"＋ Добавить в книгу":"＋ Добавить персонажу",()->{toggleCharacterSpell(spell);dialog.dismiss();if(selectedTab==1)refreshCatalog();else if(selectedTab==0)sheet();},!added&&!granted);if(granted){
             String source=effects().spells.get(name);
             JSONObject origin=source==null?null:bonusFeature(source,"");
             if(origin==null){add.setEnabled(false);add.setAlpha(.7f);}

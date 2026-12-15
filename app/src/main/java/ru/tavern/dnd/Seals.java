@@ -34,6 +34,20 @@ final class Seals {
             case "illusion":return R.drawable.sigil_moon;
             case "necromancy":return R.drawable.sigil_skull;
             case "transmutation":return R.drawable.sigil_change;
+            case "Животное":return R.drawable.beast_wolf;
+            case "Дракон":return R.drawable.beast_wyrm;
+            case "Аберрация":return R.drawable.beast_gazer;
+            case "Бестия":return R.drawable.beast_demon;
+            case "Великан":return R.drawable.beast_titan;
+            case "Гуманоид":return R.drawable.beast_traveler;
+            case "Жижа":return R.drawable.beast_slime;
+            case "Конструкция":return R.drawable.beast_golem;
+            case "Монстр":return R.drawable.beast_maw;
+            case "Небожитель":return R.drawable.beast_halo;
+            case "Нежить":return R.drawable.beast_skull;
+            case "Растение":return R.drawable.beast_sprout;
+            case "Фея":return R.drawable.beast_sprite;
+            case "Элементаль":return R.drawable.beast_vortex;
             default:return 0;
         }
     }
@@ -48,6 +62,20 @@ final class Seals {
             case "illusion":return paper?0xff664092:0xffc9b0ff;
             case "necromancy":return paper?0xff45692c:0xffb1dc91;
             case "transmutation":return paper?0xff356174:0xff9fd5eb;
+            case "Животное":return paper?0xff28603b:0xff92d8a1;
+            case "Дракон":return paper?0xffa43424:0xffff9082;
+            case "Аберрация":return paper?0xff73419b:0xffd1a2fa;
+            case "Бестия":return paper?0xff93234a:0xffff85a4;
+            case "Великан":return paper?0xff714833:0xffd9ad86;
+            case "Гуманоид":return paper?0xff245c91:0xff93c9ff;
+            case "Жижа":return paper?0xff447222:0xffb1dc6b;
+            case "Конструкция":return paper?0xff425d70:0xffa3c4d6;
+            case "Монстр":return paper?0xff8e4914:0xffffad6e;
+            case "Небожитель":return paper?0xff926006:0xffffda81;
+            case "Нежить":return paper?0xff485464:0xffc5c6e2;
+            case "Растение":return paper?0xff44712c:0xffb6e190;
+            case "Фея":return paper?0xff9b3870:0xffffafe3;
+            case "Элементаль":return paper?0xff0a6776:0xff74e1f3;
             default:return fallback;
         }
     }

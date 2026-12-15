@@ -1,5 +1,16 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#852d24" android:strokeWidth="2.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M54,23 L71,33 L71,52 L54,62 L37,52 L37,33 Z M54,23 L46,36 L37,33 M54,23 L62,36 L71,33 M37,52 L46,36 L62,36 L71,52 M37,52 L54,62 L46,36 M71,52 L54,62 L62,36 M46,36 L54,54 L62,36 M54,54 L54,62" />
-    <path android:fillColor="@android:color/transparent" android:strokeColor="#852d24" android:strokeWidth="2.5" android:strokeLineJoin="round" android:strokeLineCap="round" android:pathData="M54,78 C48,70 40,68 28,67 L31,55 C41,56 49,60 54,68 C59,60 67,56 77,55 L80,67 C68,68 60,70 54,78 Z M54,78 L54,68 M29,61 L25,76 C38,72 47,74 54,80 C61,74 70,72 83,76 L79,61" />
-    <path android:fillColor="#852d24" android:pathData="M30,38 L31.7,42.3 L36,44 L31.7,45.7 L30,50 L28.3,45.7 L24,44 L28.3,42.3 Z M78,38 L79.7,42.3 L84,44 L79.7,45.7 L78,50 L76.3,45.7 L72,44 L76.3,42.3 Z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Leather binding, page block and silk bookmark -->
+    <path android:fillColor="#69231C" android:pathData="M39,28H73Q76,28 76,31V77Q76,80 73,80H39Q32,80 32,73V35Q32,28 39,28Z"/>
+    <path android:fillColor="#FFF3D1" android:pathData="M39,70H73V77H39Q35,77 35,73.5Q35,70 39,70Z"/>
+    <path android:fillColor="#D6A15B" android:pathData="M39,72H73V73.5H39Z"/>
+    <path android:fillColor="#A22A1A" android:pathData="M58,71H66V84L62,81L58,84Z"/>
+    <path android:fillColor="#982B1B" android:pathData="M39,28H73Q76,28 76,31V70H39Q34,70 32,74V35Q32,28 39,28Z"/>
+    <path android:fillColor="#711E16" android:pathData="M39,28V70Q34,70 32,74V35Q32,28 39,28Z"/>
+    <path android:fillColor="#EDBE71" android:pathData="M32,36H39V39H32Z M32,59H39V62H32Z M39,28H41V70H39Z M44,31H51L44,38Z M66,31H73V38Z M73,60V67H66Z M44,60L51,67H44Z"/>
+    <!-- Gilt die stamped into the cover -->
+    <path android:strokeColor="#FFEDBF" android:strokeWidth="1.85" android:strokeLineJoin="round"
+        android:pathData="M58,35L70,42V56L58,63L46,56V42Z M58,35L51,53H65Z M46,42L55,43H61L70,42 M46,56L51,53L58,63L65,53L70,56"/>
+    <path android:fillColor="#FFEDBF" android:pathData="M58,45L60.5,50H55.5Z"/>
 </vector>
