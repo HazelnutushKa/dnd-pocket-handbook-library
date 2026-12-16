@@ -21,6 +21,7 @@ final class Seals {
             case "Голиаф":return R.drawable.sigil_peak;
             case "Дварф":return R.drawable.sigil_beard;
             case "Драконорождённый":return R.drawable.sigil_dragon;
+            case "Табакси":return R.drawable.sigil_tabaxi;
             case "Орк":return R.drawable.sigil_tusks;
             case "Полурослик":return R.drawable.sigil_clover;
             case "Тифлинг":return R.drawable.sigil_fiend;

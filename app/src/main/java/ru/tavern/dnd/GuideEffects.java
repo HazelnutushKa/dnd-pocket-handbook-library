@@ -147,6 +147,16 @@ final class GuideEffects {
             case "Умелый":case "Первобытное знание":case "Обострённые чувства":
             case "Потустороннее очарование":case "Бонусные владения":
                 for(String choice:picks)skill(choice,1);break;
+            case "Звёздные чувства":case "Древесная бдительность":case "Длинные уши":
+                skill("Восприятие",1);break;
+            case "Скрытность багбира":case "Тихие перья":skill("Скрытность",1);break;
+            case "Убедительный":skill("Убеждение",1);break;
+            case "Наблюдательный и спортивный":skill("Восприятие",1);skill("Атлетика",1);break;
+            case "Угрожающий вид":skill("Запугивание",1);break;
+            case "Гуляка":skill("Выступление",1);skill("Убеждение",1);break;
+            case "Инстинкт выживания":skill("Выживание",1);break;
+            case "Подготовка хобгоблина":training.add("armor-light");break;
+            case "Кошачьи способности":skill("Восприятие",1);skill("Скрытность",1);break;
             case "Орудия милосердия":skill("Проницательность",1);skill("Медицина",1);notes.add("Набор травника");break;
             case "Инструменты Убийцы":notes.add("Набор для грима");notes.add("Набор отравителя");break;
             case "Скользкий ум":saveTraining("wis","cha");break;

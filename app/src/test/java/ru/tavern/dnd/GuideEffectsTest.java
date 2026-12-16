@@ -6,6 +6,17 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GuideEffectsTest {
+    @Test public void tabaxiSkillsHaveSourceAndDoNotStack(){
+        GuideEffects e=new GuideEffects(1);
+        e.apply("Кошачьи способности",Collections.emptyList(),4);
+        e.apply("Обострённые чувства",Collections.singletonList("Восприятие"),5);
+        for(String skill:Arrays.asList("stealth","perception")){
+            assertEquals(1,(int)e.skills.get(skill));
+            assertEquals(4,(int)e.skillSources.get(skill));
+        }
+        assertEquals(12,e.score("dex",12));
+        assertEquals(10,e.score("cha",10));
+    }
     @Test public void cappedAndStackedBonuses(){
         GuideEffects e=new GuideEffects(20);
         e.apply("Дикий чемпион",Collections.emptyList());
