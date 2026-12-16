@@ -6,6 +6,14 @@ import java.util.HashSet;
 import static org.junit.Assert.*;
 
 public class ReferenceBookTest {
+    @Test public void characterConditionsMatchGuide(){
+        assertEquals(ReferenceBook.CONDITIONS.length, ReferenceBook.CONDITION_KEYS.length);
+        assertEquals(ReferenceBook.CONDITIONS.length, ReferenceBook.ICONS.length);
+        assertEquals(ReferenceBook.CONDITIONS.length, new HashSet<>(java.util.Arrays.asList(ReferenceBook.CONDITION_KEYS)).size());
+        assertEquals("Ослеплённый", ReferenceBook.CONDITIONS[java.util.Arrays.asList(ReferenceBook.CONDITION_KEYS).indexOf("blinded")]);
+        assertEquals("Без сознания", ReferenceBook.CONDITIONS[java.util.Arrays.asList(ReferenceBook.CONDITION_KEYS).indexOf("unconscious")]);
+    }
+
     @Test public void conditionLinksRecognizeInflectionsAndAliases(){
         for(int i=0;i<ReferenceBook.CONDITIONS.length;i++){
             Matcher match=ReferenceBook.TERMS.matcher(ReferenceBook.CONDITIONS[i]);

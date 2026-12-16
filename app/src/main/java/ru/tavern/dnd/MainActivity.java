@@ -854,7 +854,79 @@ public class MainActivity extends Activity {
     private void changeCounter(JSONObject entry,String key,int delta,int minimum,int maximum){try{int now=entry.optInt(key,0);entry.put(key,Math.max(minimum,Math.min(maximum,now+delta)));save();redrawSheetKeepingScroll();}catch(JSONException ignored){}}
     private void renderResources(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;JSONObject resources=sheet.optJSONObject("resources"),slots=sheet.optJSONObject("spellSlots");boolean any=false;if(resources!=null){java.util.Iterator<String> names=resources.keys();while(names.hasNext()){JSONObject entry=resources.optJSONObject(names.next());if(entry!=null&&!entry.optBoolean("isDeleted")&&!entry.optString("name").isEmpty()){any=true;break;}}}if(slots!=null)for(int level=1;level<=9;level++){JSONObject slot=slots.optJSONObject("slots-"+level);if(slot!=null&&slot.optInt("value",0)>0)any=true;}if(!any)return;LinearLayout group=card(body);group.addView(text("РЕСУРСЫ И ЯЧЕЙКИ",11,GOLD,true));space(group,8);if(resources!=null){java.util.Iterator<String> names=resources.keys();while(names.hasNext()){JSONObject entry=resources.optJSONObject(names.next());if(entry==null||entry.optBoolean("isDeleted")||entry.optString("name").isEmpty())continue;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);String name=entry.optString("name"),description=entry.optString("notes");int max=entry.optBoolean("autoMaxProficiency")?sheet.optInt("proficiency",CharacterRules.proficiency(Math.max(1,Math.min(20,current.optInt("level",1))))):entry.has("max")&&!entry.isNull("max")?entry.optInt("max",0):entry.has("resolvedMax")?entry.optInt("resolvedMax",0):9999;String limit=max==9999?"?":String.valueOf(max);TextView label=text(name+"  "+entry.optInt("current",0)+" / "+limit+(description.isEmpty()?"":"  ⓘ"),13,TEXT,true);label.setPadding(0,dp(8),dp(4),dp(8));row.addView(label,new LinearLayout.LayoutParams(0,-2,1));if(!description.isEmpty())label.setOnClickListener(v->equipmentHint(label,name,description));row.addView(editIcon("Редактировать ресурс "+name,()->editResource(entry)),new LinearLayout.LayoutParams(dp(38),dp(38)));TextView minus=smallCounter("−",()->changeCounter(entry,"current",-1,0,max));minus.setContentDescription("Уменьшить ресурс "+name);row.addView(minus,new LinearLayout.LayoutParams(dp(38),dp(38)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(38),dp(38));p.setMargins(dp(5),0,0,0);TextView plus=smallCounter("+",()->changeCounter(entry,"current",1,0,max));plus.setContentDescription("Увеличить ресурс "+name);row.addView(plus,p);group.addView(row);space(group,5);}}
         if(slots!=null)for(int level=1;level<=9;level++){JSONObject slot=slots.optJSONObject("slots-"+level);if(slot==null||slot.optInt("value",0)<=0)continue;int total=slot.optInt("value"),used=slot.optInt("filled",0),n=level;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(text("Ячейки "+n+" ур.  "+Math.max(0,total-used)+" / "+total,13,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));TextView spend=smallCounter("−",()->changeCounter(slot,"filled",1,0,total));spend.setContentDescription("Потратить ячейку "+n+" уровня");row.addView(spend,new LinearLayout.LayoutParams(dp(38),dp(38)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(38),dp(38));p.setMargins(dp(5),0,0,0);TextView restore=smallCounter("+",()->changeCounter(slot,"filled",-1,0,total));restore.setContentDescription("Восстановить ячейку "+n+" уровня");row.addView(restore,p);group.addView(row);space(group,5);}if(slots!=null&&slots.length()>0)group.addView(text("Ячейки указаны по файлу; дополнительные бонусы не рассчитываются.",11,MUTED,false));}
-    private void showConditions(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;String[] keys={"blinded","charmed","deafened","frightened","grappled","incapacitated","invisible","paralyzed","petrified","poisoned","prone","restrained","stunned","unconscious"},labels={"Ослеплённый","Очарованный","Оглохший","Испуганный","Схваченный","Недееспособный","Невидимый","Парализованный","Окаменевший","Отравленный","Сбитый с ног","Опутанный","Оглушённый","Без сознания"};java.util.LinkedHashSet<String> selected=new java.util.LinkedHashSet<>();JSONArray original=sheet.optJSONArray("conditions");if(original!=null)for(int i=0;i<original.length();i++)selected.add(original.optString(i));LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout options=column();scroll.addView(options);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));Dialog dialog=panelDialog("Состояния",content);Runnable[] render=new Runnable[1];render[0]=()->{int y=scroll.getScrollY();options.removeAllViews();for(int i=0;i<keys.length;i++){final int index=i;boolean active=selected.contains(keys[i]);TextView option=button((active?"✓  ":"")+labels[i],()->{if(!selected.add(keys[index]))selected.remove(keys[index]);render[0].run();},active);options.addView(option);space(options,5);}for(String extra:new java.util.ArrayList<>(selected)){if(java.util.Arrays.asList(keys).contains(extra))continue;TextView option=button("✓  "+extra+" · из файла",()->{selected.remove(extra);render[0].run();},true);options.addView(option);space(options,5);}scroll.post(()->scroll.scrollTo(0,y));};render[0].run();space(content,8);content.addView(button("Применить",()->{try{JSONArray result=new JSONArray();for(String key:selected)result.put(key);sheet.put("conditions",result);save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,8);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
+    private void showConditions(){
+        JSONObject sheet=current.optJSONObject("sheet");
+        if(sheet==null)return;
+        java.util.LinkedHashSet<String> selected=new java.util.LinkedHashSet<>();
+        JSONArray original=sheet.optJSONArray("conditions");
+        if(original!=null)for(int i=0;i<original.length();i++)selected.add(original.optString(i));
+        LinearLayout content=column(),options=column();
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(options);
+        content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(420),getResources().getDisplayMetrics().heightPixels/2)));
+        Dialog dialog=panelDialog("Состояния",content);
+        java.util.Set<String> extras=new java.util.LinkedHashSet<>(selected);
+        for(int i=0;i<ReferenceBook.CONDITIONS.length;i++){
+            String title=ReferenceBook.CONDITIONS[i],key=ReferenceBook.CONDITION_KEYS[i];
+            String stored=selected.contains(title)?title:key;
+            extras.remove(stored);
+            LinearLayout row=new LinearLayout(this);
+            row.setBaselineAligned(false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView option=button(title,()->{},false);
+            option.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            option.setPadding(dp(9),dp(8),dp(5),dp(8));
+            option.setMinHeight(dp(50));
+            stateIcon(option,i);
+            option.setCompoundDrawablePadding(dp(8));
+            Runnable display=()->{
+                boolean active=selected.contains(stored);
+                option.setSelected(active);
+                option.setText(active?title+"  ✓":title);
+                option.setBackground(shape(active?PRIMARY:HEADER,6));
+                option.setContentDescription(title+(active?", выбрано":", не выбрано"));
+            };
+            display.run();
+            option.setOnClickListener(v->{
+                if(!selected.add(stored))selected.remove(stored);
+                display.run();
+            });
+            row.addView(option,new LinearLayout.LayoutParams(0,-2,1));
+            TextView info=text("ⓘ",23,GOLD,true);
+            info.setGravity(Gravity.CENTER);
+            info.setContentDescription("Описание состояния: "+title);
+            info.setBackground(shape(HEADER,6));
+            pressAnimation(info);
+            int index=i;
+            info.setOnClickListener(v->{
+                JSONObject state=states().optJSONObject(index);
+                if(state!=null)equipmentHint(row,title,state.optString("description"));
+            });
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(48),-1);
+            lp.leftMargin=dp(5);
+            row.addView(info,lp);
+            options.addView(row);
+            space(options,6);
+        }
+        for(String extra:extras){
+            TextView option=button("✓  "+extra+" · из файла",()->{},true);
+            option.setOnClickListener(v->{selected.remove(extra);v.setVisibility(View.GONE);});
+            options.addView(option);
+            space(options,5);
+        }
+        space(content,8);
+        content.addView(button("Применить",()->{
+            try{
+                sheet.put("conditions",new JSONArray(selected));
+                save();
+                dialog.dismiss();
+                redrawSheetKeepingScroll();
+            }catch(JSONException error){showInfo("Состояния","Не удалось сохранить состояния.");}
+        },true));
+        space(content,8);
+        content.addView(button("Отмена",dialog::dismiss,false));
+        showDialog(dialog);
+    }
     private void renderConditions(){JSONObject sheet=current.optJSONObject("sheet");if(sheet==null)return;JSONArray conditions=sheet.optJSONArray("conditions");int count=conditions==null?0:conditions.length();boolean inspiration=sheet.optBoolean("inspiration",false);LinearLayout row=new LinearLayout(this);TextView condition=button("Состояния · "+(count==0?"нет":count),this::showConditions,false);row.addView(condition,new LinearLayout.LayoutParams(0,dp(48),1));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.setMargins(dp(7),0,0,0);TextView inspire=button(inspiration?"✦ Вдохновение":"Вдохновение",()->{try{sheet.put("inspiration",!sheet.optBoolean("inspiration",false));save();redrawSheetKeepingScroll();}catch(JSONException ignored){}},inspiration);inspire.setContentDescription(inspiration?"Вдохновение есть, нажмите чтобы потратить":"Вдохновения нет, нажмите чтобы добавить");row.addView(inspire,p);body.addView(row);space(body,10);}
     private String spellAbilityKey(String raw){String v=raw==null?"":raw.trim().toLowerCase(java.util.Locale.ROOT).replace('ё','е');String[] keys={"str","dex","con","int","wis","cha"},names={"сила","ловкость","телосложение","интеллект","мудрость","харизма"},english={"strength","dexterity","constitution","intelligence","wisdom","charisma"},shorts={"сил","лов","тел","инт","мдр","хар"};for(int i=0;i<keys.length;i++)if(v.equals(keys[i])||v.equals(names[i])||v.equals(english[i])||v.equals(shorts[i]))return keys[i];return "";}
     private String spellAbilityName(String key){String[] keys={"str","dex","con","int","wis","cha"},names={"Сила","Ловкость","Телосложение","Интеллект","Мудрость","Харизма"};for(int i=0;i<keys.length;i++)if(keys[i].equals(key))return names[i];return "";}
