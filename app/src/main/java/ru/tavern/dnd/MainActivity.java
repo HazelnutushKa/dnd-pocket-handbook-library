@@ -503,12 +503,189 @@ public class MainActivity extends Activity {
     private void settings(){LinearLayout content=column();Dialog dialog=panelDialog("Настройки",content);content.addView(button("Темы · "+themeNames[selectedTheme],()->{dialog.dismiss();showThemes();},false));space(content,9);content.addView(button("Добавить ярлык на рабочий стол",()->{dialog.dismiss();pinHomeShortcut();},false));space(content,9);content.addView(button("Проверить обновления",()->{dialog.dismiss();checkForUpdates(true);},false));space(content,9);content.addView(button("Сохранить персонажей в файл",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_TITLE,"DND-Pocket-Handbook-characters.json");startActivityForResult(intent,43);},false));space(content,9);content.addView(button("Восстановить персонажей",()->{dialog.dismiss();Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");startActivityForResult(intent,44);},false));space(content,9);content.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);}
     private void exportCharacters(Uri uri){try{JSONArray copy=new JSONArray(characters.toString());for(int i=0;i<copy.length();i++){JSONObject p=copy.getJSONObject(i);String path=p.optString("image");p.remove("image");if(!path.isEmpty()){File f=new File(path);if(!f.isFile()||f.length()>10*1024*1024)throw new IOException();{try(InputStream in=new FileInputStream(f);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);p.put("imageBase64",android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP));}}}}JSONObject backup=new JSONObject();backup.put("format","tavern-characters");backup.put("version",1);backup.put("characters",copy);try(OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null)throw new IOException();out.write(backup.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}showInfo("Сохранено","Персонажи и их изображения сохранены в файл.");}catch(Exception e){showInfo("Ошибка","Не удалось сохранить файл. Попробуйте выбрать другое место.");}}
     private void importCharacters(Uri uri){try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>30*1024*1024)throw new IOException();out.write(b,0,n);}JSONObject backup=new JSONObject(out.toString("UTF-8"));if(!"tavern-characters".equals(backup.optString("format"))||backup.optInt("version")!=1)throw new IOException();JSONArray list=backup.getJSONArray("characters");java.util.HashSet<String> ids=new java.util.HashSet<>();for(int i=0;i<characters.length();i++)ids.add(characters.optJSONObject(i).optString("id"));JSONArray merged=new JSONArray(characters.toString());int added=0;for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String id=p.optString("id");if(id.isEmpty()||ids.contains(id))continue;if(!p.has("name")||!p.has("class"))throw new IOException();String encoded=p.optString("imageBase64");p.remove("imageBase64");p.put("image","");if(!encoded.isEmpty()){byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);if(bytes.length>10*1024*1024)throw new IOException();File f=new File(getFilesDir(),UUID.randomUUID()+".img");try(FileOutputStream file=new FileOutputStream(f)){file.write(bytes);}p.put("image",f.getAbsolutePath());}merged.put(p);ids.add(id);added++;}if(!getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("characters",merged.toString()).commit())throw new IOException();characters=merged;current=null;home();showInfo("Восстановлено","Добавлено персонажей: "+added+". Уже существующие персонажи сохранены без изменений.");}catch(Exception e){showInfo("Ошибка","Не удалось прочитать файл персонажей. Проверьте, что он создан приложением «"+getString(R.string.app_name)+"».");}}
-    private static final String RELEASE_API="https://api.github.com/repos/HazelnutushKa/dnd-pocket-handbook-library/releases/latest";
-    private int updateCheckId=0;
+    private int updateCheckId;
     private final android.os.Handler updateHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private int compareVersions(String a,String b){String[] x=a.replaceFirst("^[vV]","").split("\\."),y=b.replaceFirst("^[vV]","").split("\\.");try{for(int i=0;i<Math.max(x.length,y.length);i++){int left=i<x.length?Integer.parseInt(x[i]):0,right=i<y.length?Integer.parseInt(y[i]):0;if(left!=right)return Integer.compare(left,right);}}catch(NumberFormatException e){return 0;}return 0;}
-    private void checkForUpdates(boolean manual){final int id=++updateCheckId;final android.os.Handler handler=updateHandler;handler.removeCallbacksAndMessages(null);if(manual)Toast.makeText(this,"Проверяем обновления…",Toast.LENGTH_SHORT).show();handler.postDelayed(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;if(manual)showInfo("Обновление","Проверка заняла больше 10 секунд. Попробуйте позже.");},10000);new Thread(()->{java.net.HttpURLConnection c=null;try{c=(java.net.HttpURLConnection)new java.net.URL(RELEASE_API).openConnection();c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("Accept","application/vnd.github+json");c.setRequestProperty("User-Agent","Tavern-Android");int status=c.getResponseCode();if(status!=200)throw new IOException("HTTP "+status);ByteArrayOutputStream out=new ByteArrayOutputStream();try(InputStream in=c.getInputStream()){byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>1024*1024)throw new IOException();out.write(b,0,n);}}JSONObject release=new JSONObject(out.toString("UTF-8"));String version=release.optString("tag_name");String currentVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;String url="";JSONArray assets=release.optJSONArray("assets");if(assets!=null)for(int j=0;j<assets.length();j++){JSONObject asset=assets.optJSONObject(j);if(asset!=null&&"tavern-release.apk".equals(asset.optString("name"))){url=asset.optString("browser_download_url");break;}}final String apkUrl=url;handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;handler.removeCallbacksAndMessages(null);if(compareVersions(version,currentVersion)<=0){if(manual)showInfo("Обновление","У вас установлена актуальная версия.");return;}if(!apkUrl.startsWith("https://github.com/HazelnutushKa/dnd-pocket-handbook-library/releases/download/")){if(manual)showInfo("Обновление","В новой версии не найден файл приложения.");return;}LinearLayout content=column();Dialog dialog=panelDialog("Доступно обновление",content);content.addView(text("Версия "+version+". Открыть загрузку в браузере?",14,TEXT,false));space(content,14);content.addView(button("Скачать",()->{dialog.dismiss();downloadUpdate(apkUrl);},true));space(content,8);content.addView(button("Не сейчас",dialog::dismiss,false));showDialog(dialog);});}catch(Exception e){handler.post(()->{if(id!=updateCheckId||isFinishing()||isDestroyed())return;updateCheckId++;handler.removeCallbacksAndMessages(null);if(manual)showInfo("Обновление","Не удалось проверить обновления. Проверьте подключение и повторите попытку.");});}finally{if(c!=null)c.disconnect();}},"update-check").start();}
-    private void downloadUpdate(String url){try{Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(url));startActivity(intent);}catch(Exception e){showInfo("Обновление","Не удалось открыть ссылку для скачивания. Попробуйте позже.");}}
+    private boolean foreground,watching,awaitPermission;
+    private Dialog updatePanel;
+    private AppUpdate readyUpdate;
+    private Runnable pendingUpdateUi;
+
+    @Override protected void onResume(){
+        super.onResume();
+        foreground=true;
+        if(pendingUpdateUi!=null){
+            Runnable next=pendingUpdateUi;pendingUpdateUi=null;next.run();
+        }else if(awaitPermission){
+            awaitPermission=false;
+            if(readyUpdate!=null&&getPackageManager().canRequestPackageInstalls())installUpdate(readyUpdate);
+        }else if(!watching&&readyUpdate==null&&AppUpdate.id(this)>=0)watchUpdate(false,false);
+    }
+    @Override protected void onPause(){foreground=false;super.onPause();}
+    private void updateUi(int id,Runnable action){
+        if(id!=updateCheckId||isFinishing()||isDestroyed())return;
+        if(foreground)action.run();else pendingUpdateUi=action;
+    }
+    private int resetUpdateUi(){
+        updateCheckId++;
+        updateHandler.removeCallbacksAndMessages(null);
+        pendingUpdateUi=null;
+        if(updatePanel!=null)updatePanel.dismiss();
+        updatePanel=null;watching=false;readyUpdate=null;
+        return updateCheckId;
+    }
+    private void checkForUpdates(boolean manual){
+        if(AppUpdate.id(this)>=0||watching){
+            if(manual)watchUpdate(true,false);
+            return;
+        }
+        int id=resetUpdateUi();
+        if(manual)Toast.makeText(this,"Проверяем обновления…",Toast.LENGTH_SHORT).show();
+        updateHandler.postDelayed(()->{
+            if(id!=updateCheckId)return;
+            int timeout=++updateCheckId;
+            if(manual)updateUi(timeout,()->showInfo("Обновление","Проверка заняла больше 10 секунд. Попробуйте позже."));
+        },10000);
+        new Thread(()->{
+            try{
+                AppUpdate u=AppUpdate.latest();
+                String current=AppUpdate.installed(this);
+                updateHandler.post(()->{
+                    if(id!=updateCheckId)return;
+                    updateHandler.removeCallbacksAndMessages(null);
+                    updateUi(id,()->{
+                        if(!UpdateRules.newer(u.tag,current)){
+                            if(manual)showInfo("Обновление","Установлена актуальная версия "+current+".");
+                        }else if(manual||!u.tag.equals(AppUpdate.prefs(this).getString("skipped","")))offerUpdate(u,current);
+                    });
+                });
+            }catch(Exception e){
+                updateHandler.post(()->{
+                    if(id!=updateCheckId)return;
+                    updateHandler.removeCallbacksAndMessages(null);
+                    if(manual)updateUi(id,()->showInfo("Обновление","Не удалось проверить обновления. Проверьте подключение и повторите попытку."));
+                });
+            }
+        },"update-check").start();
+    }
+    private String megabytes(long bytes){return String.format(java.util.Locale.getDefault(),"%.1f МБ",bytes/1048576.0);}
+    private void offerUpdate(AppUpdate u,String current){
+        LinearLayout box=column();
+        Dialog d=panelDialog("Доступно обновление",box);
+        updatePanel=d;
+        box.addView(text(current+"  →  "+u.tag+"   ·   "+megabytes(u.size),15,GOLD,true));
+        if(!u.notes.isEmpty()){
+            space(box,10);
+            TextView notes=text(u.notes,14,TEXT,false);
+            notes.setMaxHeight(dp(190));
+            notes.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
+            box.addView(notes);
+        }
+        space(box,12);
+        box.addView(button("Скачать обновление",()->{
+            AppUpdate.IO.execute(()->{
+                try{u.begin(getApplicationContext());}catch(Exception ignored){}
+            });
+            watchUpdate(true,true);
+        },true));
+        space(box,6);
+        box.addView(button("Позже",d::dismiss,false));
+        space(box,6);
+        box.addView(button("Пропустить эту версию",()->{
+            AppUpdate.prefs(this).edit().putString("skipped",u.tag).apply();d.dismiss();
+        },false));
+        showDialog(d);
+    }
+    private void discardUpdate(){
+        resetUpdateUi();
+        android.content.Context c=getApplicationContext();
+        AppUpdate.IO.execute(()->AppUpdate.clean(c,AppUpdate.id(c)));
+    }
+    private void watchUpdate(boolean visible,boolean starting){
+        int id=resetUpdateUi();
+        watching=true;
+        LinearLayout box=column();
+        Dialog d=panelDialog("Загрузка обновления",box);
+        updatePanel=d;
+        TextView status=text(starting?"Начинаем загрузку…":"Проверяем файл…",14,TEXT,true);
+        box.addView(status);space(box,10);
+        View track=new View(this);
+        track.setBackground(shape(HEADER,4));
+        android.graphics.drawable.ClipDrawable bar=new android.graphics.drawable.ClipDrawable(
+                shape(GOLD,4),Gravity.LEFT,android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        track.setForeground(bar);
+        box.addView(track,new LinearLayout.LayoutParams(-1,dp(8)));
+        space(box,14);
+        box.addView(button("Свернуть",d::dismiss,true));space(box,6);
+        box.addView(button("Отменить загрузку",this::discardUpdate,false));
+        if(visible)showDialog(d);
+        pollUpdate(id,status,bar);
+    }
+    private void pollUpdate(int id,TextView status,android.graphics.drawable.ClipDrawable bar){
+        if(id!=updateCheckId)return;
+        if(!foreground){pendingUpdateUi=()->pollUpdate(id,status,bar);return;}
+        android.content.Context c=getApplicationContext();
+        AppUpdate.IO.execute(()->{
+            long job=AppUpdate.id(c);
+            boolean verifying=false;
+            try{
+                AppUpdate u=AppUpdate.pending(c);
+                if(!UpdateRules.newer(u.tag,AppUpdate.installed(c))){
+                    AppUpdate.clean(c,job);
+                    updateHandler.post(()->updateUi(id,()->{resetUpdateUi();checkForUpdates(false);}));
+                    return;
+                }
+                AppUpdate.Progress p=AppUpdate.progress(c,job);
+                updateHandler.post(()->updateUi(id,()->{
+                    int percent=(int)Math.min(100,p.bytes*100/u.size);
+                    bar.setLevel(percent*100);
+                    status.setText(p.complete?"Проверяем файл и подпись…":
+                        (p.paused?"Ожидание сети · ":"")+percent+"%   ·   "+megabytes(p.bytes)+" / "+megabytes(u.size));
+                    if(!p.complete)updateHandler.postDelayed(()->pollUpdate(id,status,bar),400);
+                }));
+                if(p.complete){
+                    verifying=true;
+                    u.verify(c,job);
+                    updateHandler.post(()->updateUi(id,()->showReadyUpdate(u)));
+                }
+            }catch(Exception error){
+                AppUpdate.clean(c,job);
+                String message=verifying?"Не удалось подтвердить целостность и подпись APK. Файл удалён.":
+                    "Загрузка прервана. Проверьте подключение и свободное место, затем повторите попытку в настройках.";
+                updateHandler.post(()->updateUi(id,()->{resetUpdateUi();showInfo("Обновление",message);}));
+            }
+        });
+    }
+    private void showReadyUpdate(AppUpdate u){
+        resetUpdateUi();
+        readyUpdate=u;
+        LinearLayout box=column();
+        Dialog d=panelDialog("Обновление "+u.tag,box);
+        updatePanel=d;
+        box.addView(text("Файл и подпись проверены. Подтвердите обновление в окне Android.",14,TEXT,false));
+        if(!getPackageManager().canRequestPackageInstalls()){
+            space(box,8);
+            box.addView(text("При первой установке разрешите этому приложению устанавливать APK и вернитесь назад.",14,MUTED,false));
+        }
+        space(box,12);
+        box.addView(button("Установить",()->installUpdate(u),true));space(box,6);
+        box.addView(button("Позже",d::dismiss,false));space(box,6);
+        box.addView(button("Удалить файл",this::discardUpdate,false));
+        showDialog(d);
+    }
+    private void installUpdate(AppUpdate u){
+        try{
+            if(!getPackageManager().canRequestPackageInstalls()){
+                awaitPermission=true;
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
+            }else if(UpdateProvider.file(this).length()!=u.size)watchUpdate(true,false);
+            else startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateProvider.uri(this),UpdateProvider.MIME)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }catch(Exception e){
+            awaitPermission=false;
+            showInfo("Обновление","Не удалось открыть установщик. Проверьте разрешение на установку приложений из этого источника.");
+        }
+    }
+
     private void chooseLssImport(){Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("application/json");intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain"});try{startActivityForResult(intent,46);}catch(Exception e){showInfo("Импорт","Не удалось открыть выбор файла.");}}
     private void importLssCharacter(Uri uri){LinearLayout content=column();content.addView(text("Читаем файл персонажа…",14,TEXT,false));Dialog progress=panelDialog("Импорт",content);progress.setCancelable(false);showDialog(progress);new Thread(()->{try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){if(in==null)throw new IOException();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>10*1024*1024)throw new IOException("Файл слишком большой.");out.write(b,0,n);}String json=out.toString("UTF-8").replaceFirst("^\\uFEFF","");JSONObject source=new JSONObject(json);JSONArray catalog=readAsset("spells_ru.json"),index=readAsset("lss_spell_index.json");JSONObject imported=LssImporter.convert(source,catalog,index);runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();characters.put(imported);save();current=imported;sheet();JSONArray spells=imported.optJSONArray("spells");int missing=0;if(spells!=null)for(int j=0;j<spells.length();j++)if(spells.optJSONObject(j).optBoolean("unresolved"))missing++;showInfo("Персонаж импортирован",missing>0?"Импортирован "+imported.optString("name")+". Не найдены в справочнике: "+missing+" заклинаний; их исходные данные сохранены в листе.":"Импортирован "+imported.optString("name")+". Проверьте характеристики и особенности персонажа.");});}catch(Exception e){String message=e.getMessage();runOnUiThread(()->{if(isFinishing()||isDestroyed())return;progress.dismiss();showInfo("Не удалось импортировать",message!=null&&message.startsWith("Поддерживается")?message:"Проверьте, что это JSON персонажа Long Story Short с именем, классом и данными листа.");});}},"lss-import").start();}
     // IDs are stable page keys. Visual order also drives swipe direction.
