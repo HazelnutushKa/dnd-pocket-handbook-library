@@ -17,8 +17,7 @@
     "sourceBook": "Принцы Апокалипсиса",
     "speed": 25,
     "en": "Aarakocra",
-    "book": "POA",
-    "portrait": 0
+    "book": "POA"
   },
   {
     "name": "Аасимар",
@@ -63,7 +62,6 @@
     ],
     "en": "Aasimar",
     "book": "PH24",
-    "portrait": 1,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -100,8 +98,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Autognome",
-    "book": "SAS",
-    "portrait": 2
+    "book": "SAS"
   },
   {
     "name": "Астральный эльф",
@@ -137,8 +134,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Astral elf",
-    "book": "SAS",
-    "portrait": 3
+    "book": "SAS"
   },
   {
     "name": "Багбир",
@@ -170,8 +166,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Bugbear",
-    "book": "VGM",
-    "portrait": 4
+    "book": "VGM"
   },
   {
     "name": "Ведалкен",
@@ -195,8 +190,7 @@
     "sourceBook": "Руководство мастера гильдии по Равнике",
     "speed": 30,
     "en": "Vedalken",
-    "book": "GGR",
-    "portrait": 5
+    "book": "GGR"
   },
   {
     "name": "Вердан",
@@ -224,8 +218,7 @@
     "sourceBook": "Корпорация приобретений",
     "speed": 30,
     "en": "Verdan",
-    "book": "AI",
-    "portrait": 6
+    "book": "AI"
   },
   {
     "name": "Гибрид Симиков",
@@ -249,8 +242,7 @@
     "sourceBook": "Руководство мастера гильдии по Равнике",
     "speed": 30,
     "en": "Simic hybrid",
-    "book": "GGR",
-    "portrait": 7
+    "book": "GGR"
   },
   {
     "name": "Гит",
@@ -271,7 +263,6 @@
     "speed": 30,
     "en": "Gith",
     "book": "MTF",
-    "portrait": 8,
     "selectOne": true
   },
   {
@@ -296,8 +287,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Giff",
-    "book": "SAS",
-    "portrait": 9
+    "book": "SAS"
   },
   {
     "name": "Гном",
@@ -348,7 +338,6 @@
     ],
     "en": "Gnome",
     "book": "PH24",
-    "portrait": 10,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -373,8 +362,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Goblin",
-    "book": "VGM",
-    "portrait": 11
+    "book": "VGM"
   },
   {
     "name": "Голиаф",
@@ -440,7 +428,6 @@
     ],
     "en": "Goliath",
     "book": "PH24",
-    "portrait": 12,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -473,8 +460,7 @@
     "sourceBook": "На одного грунга выше",
     "speed": 25,
     "en": "Grung",
-    "book": "OGA",
-    "portrait": 13
+    "book": "OGA"
   },
   {
     "name": "Дварф",
@@ -500,7 +486,6 @@
     ],
     "en": "Dwarf",
     "book": "PH24",
-    "portrait": 14,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -530,7 +515,6 @@
     "speed": 30,
     "en": "Genasi",
     "book": "POA",
-    "portrait": 15,
     "selectOne": true
   },
   {
@@ -579,7 +563,6 @@
     ],
     "en": "Dragonborn",
     "book": "PH24",
-    "portrait": 16,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -608,8 +591,7 @@
     "sourceBook": "Дикое Запределье Ведьминого Света",
     "speed": 30,
     "en": "Harengon",
-    "book": "WBW",
-    "portrait": 17
+    "book": "WBW"
   },
   {
     "name": "Калаштар",
@@ -637,8 +619,7 @@
     "sourceBook": "Эберрон. Восставший из Последней войны",
     "speed": 30,
     "en": "Kalashtar",
-    "book": "RLW",
-    "portrait": 18
+    "book": "RLW"
   },
   {
     "name": "Кендер",
@@ -662,8 +643,7 @@
     "sourceBook": "Драконье Копьё. Тень Королевы драконов",
     "speed": 30,
     "en": "Kender",
-    "book": "SDQ",
-    "portrait": 19
+    "book": "SDQ"
   },
   {
     "name": "Кенку",
@@ -687,8 +667,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Kenku",
-    "book": "VGM",
-    "portrait": 20
+    "book": "VGM"
   },
   {
     "name": "Кентавр",
@@ -716,8 +695,7 @@
     "sourceBook": "Руководство мастера гильдии по Равнике",
     "speed": 40,
     "en": "Centaur",
-    "book": "GGR",
-    "portrait": 21
+    "book": "GGR"
   },
   {
     "name": "Кобольд",
@@ -745,8 +723,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Kobold",
-    "book": "VGM",
-    "portrait": 22
+    "book": "VGM"
   },
   {
     "name": "Кованый",
@@ -774,8 +751,7 @@
     "sourceBook": "Эберрон. Восставший из Последней войны",
     "speed": 30,
     "en": "Warforged",
-    "book": "RLW",
-    "portrait": 23
+    "book": "RLW"
   },
   {
     "name": "Леонин",
@@ -803,8 +779,7 @@
     "sourceBook": "Мифические одиссеи Тероса",
     "speed": 35,
     "en": "Leonin",
-    "book": "MOT",
-    "portrait": 24
+    "book": "MOT"
   },
   {
     "name": "Локата",
@@ -832,8 +807,7 @@
     "sourceBook": "Восстание локата",
     "speed": 30,
     "en": "Locathah",
-    "book": "LR",
-    "portrait": 25
+    "book": "LR"
   },
   {
     "name": "Локсодон",
@@ -865,8 +839,7 @@
     "sourceBook": "Руководство мастера гильдии по Равнике",
     "speed": 30,
     "en": "Loxodon",
-    "book": "GGR",
-    "portrait": 26
+    "book": "GGR"
   },
   {
     "name": "Людоящер",
@@ -902,8 +875,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Lizardfolk",
-    "book": "VGM",
-    "portrait": 27
+    "book": "VGM"
   },
   {
     "name": "Минотавр",
@@ -931,8 +903,7 @@
     "sourceBook": "Руководство мастера гильдии по Равнике",
     "speed": 30,
     "en": "Minotaur",
-    "book": "GGR",
-    "portrait": 28
+    "book": "GGR"
   },
   {
     "name": "Орк",
@@ -954,7 +925,6 @@
     ],
     "en": "Orc",
     "book": "PH24",
-    "portrait": 29,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -987,8 +957,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Plasmoid",
-    "book": "SAS",
-    "portrait": 30
+    "book": "SAS"
   },
   {
     "name": "Полуорк",
@@ -1016,8 +985,7 @@
     "sourceBook": "Книга игрока 2014",
     "speed": 30,
     "en": "Half-orc",
-    "book": "PH14",
-    "portrait": 31
+    "book": "PH14"
   },
   {
     "name": "Полурослик",
@@ -1043,7 +1011,6 @@
     ],
     "en": "Halfling",
     "book": "PH24",
-    "portrait": 32,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -1068,8 +1035,7 @@
     "sourceBook": "Книга игрока 2014",
     "speed": 30,
     "en": "Half-elf",
-    "book": "PH14",
-    "portrait": 33
+    "book": "PH14"
   },
   {
     "name": "Сатир",
@@ -1097,8 +1063,7 @@
     "sourceBook": "Мифические одиссеи Тероса",
     "speed": 35,
     "en": "Satyr",
-    "book": "MOT",
-    "portrait": 34
+    "book": "MOT"
   },
   {
     "name": "Совлин",
@@ -1122,8 +1087,7 @@
     "sourceBook": "Стриксхейвен. Учебная программа хаоса",
     "speed": 30,
     "en": "Owlin",
-    "book": "SCC",
-    "portrait": 35
+    "book": "SCC"
   },
   {
     "name": "Табакси",
@@ -1155,8 +1119,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Tabaxi",
-    "book": "VGM",
-    "portrait": 36
+    "book": "VGM"
   },
   {
     "name": "Тифлинг",
@@ -1213,7 +1176,6 @@
     ],
     "en": "Tiefling",
     "book": "PH24",
-    "portrait": 37,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -1246,8 +1208,7 @@
     "sourceBook": "Набор тортлов",
     "speed": 30,
     "en": "Tortle",
-    "book": "TP",
-    "portrait": 38
+    "book": "TP"
   },
   {
     "name": "Три-крин",
@@ -1279,8 +1240,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Thri-kreen",
-    "book": "SAS",
-    "portrait": 39
+    "book": "SAS"
   },
   {
     "name": "Тритон",
@@ -1312,8 +1272,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Triton",
-    "book": "VGM",
-    "portrait": 40
+    "book": "VGM"
   },
   {
     "name": "Фирболг",
@@ -1341,8 +1300,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Firbolg",
-    "book": "VGM",
-    "portrait": 41
+    "book": "VGM"
   },
   {
     "name": "Фэйри",
@@ -1362,8 +1320,7 @@
     "sourceBook": "Дикое Запределье Ведьминого Света",
     "speed": 30,
     "en": "Fairy",
-    "book": "WBW",
-    "portrait": 42
+    "book": "WBW"
   },
   {
     "name": "Хадози",
@@ -1387,8 +1344,7 @@
     "sourceBook": "Спеллджаммер. Приключения в космосе",
     "speed": 30,
     "en": "Hadozee",
-    "book": "SAS",
-    "portrait": 43
+    "book": "SAS"
   },
   {
     "name": "Хобгоблин",
@@ -1412,8 +1368,7 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Hobgoblin",
-    "book": "VGM",
-    "portrait": 44
+    "book": "VGM"
   },
   {
     "name": "Чейнджлинг",
@@ -1433,8 +1388,7 @@
     "sourceBook": "Эберрон. Восставший из Последней войны",
     "speed": 30,
     "en": "Changeling",
-    "book": "RLW",
-    "portrait": 45
+    "book": "RLW"
   },
   {
     "name": "Человек",
@@ -1502,7 +1456,6 @@
     ],
     "en": "Human",
     "book": "PH24",
-    "portrait": 46,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -1527,8 +1480,7 @@
     "sourceBook": "Эберрон. Восставший из Последней войны",
     "speed": 30,
     "en": "Shifter",
-    "book": "RLW",
-    "portrait": 47
+    "book": "RLW"
   },
   {
     "name": "Эльф",
@@ -1604,7 +1556,6 @@
     ],
     "en": "Elf",
     "book": "PH24",
-    "portrait": 48,
     "sourceBook": "Книга игрока 2024"
   },
   {
@@ -1633,7 +1584,6 @@
     "sourceBook": "Справочник Воло по монстрам",
     "speed": 30,
     "en": "Yuan-ti Pureblood",
-    "book": "VGM",
-    "portrait": 49
+    "book": "VGM"
   }
 ]

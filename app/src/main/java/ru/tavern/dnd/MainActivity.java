@@ -1100,7 +1100,7 @@ public class MainActivity extends Activity {
     private String[] subclassOptions(String cls){if(subclassData==null)subclassData=readAsset("subclasses.json");for(int i=0;i<subclassData.length();i++){JSONObject group=subclassData.optJSONObject(i);if(group!=null&&cls.equals(group.optString("name"))){JSONArray arr=group.optJSONArray("subclasses");String[] options=new String[arr.length()+1];options[0]="Выберите подкласс";for(int j=0;j<arr.length();j++)options[j+1]=arr.optString(j);return options;}}return new String[]{"Выберите подкласс"};}
     private JSONArray subclassSpells(String subclass,int level){if(subclassSpellData==null)subclassSpellData=readAsset("subclass_spells.json");JSONArray result=new JSONArray();for(int i=0;i<subclassSpellData.length();i++){JSONObject group=subclassSpellData.optJSONObject(i);if(group==null||!group.optString("name").equalsIgnoreCase(subclass))continue;JSONObject levels=group.optJSONObject("levels");for(int n=3;n<=level;n++){JSONArray spells=levels.optJSONArray(String.valueOf(n));if(spells!=null)for(int j=0;j<spells.length();j++){JSONObject entry=new JSONObject();try{entry.put("name",spells.optString(j));entry.put("level",n);}catch(JSONException ignored){}result.put(entry);}}break;}return result;}
     private void create() { imagePath=""; start("Новый герой  /  D&D 2024","Создание персонажа","Основные сведения можно дополнить позже.");
-        EditText name=field(body,"Имя персонажа","Например, Аэлла"); Choice cls=select(body,"Класс",classes); Choice race=folkChoice(body); Choice background=select(body,"Предыстория",backgrounds); TextView backgroundInfo=text("",13,MUTED,false); backgroundInfo.setPadding(dp(4),0,dp(4),dp(14)); body.addView(backgroundInfo); background.onChange(pos->backgroundInfo.setText(backgroundNotes[pos]));
+        EditText name=field(body,"Имя персонажа","Например, Аэлла"); Choice cls=classChoice(body); Choice race=folkChoice(body); Choice background=select(body,"Предыстория",backgrounds); TextView backgroundInfo=text("",13,MUTED,false); backgroundInfo.setPadding(dp(4),0,dp(4),dp(14)); body.addView(backgroundInfo); background.onChange(pos->backgroundInfo.setText(backgroundNotes[pos]));
         String[] levels=new String[20]; for(int i=0;i<20;i++)levels[i]=String.valueOf(i+1); Choice level=select(body,"Уровень",levels); Choice subclass=select(body,"Подкласс",subclassOptions(cls.getSelectedItem().toString()));subclass.view.setEnabled(false);subclass.view.setAlpha(.45f);LinearLayout landGroup=column();body.addView(landGroup);Choice land=select(landGroup,"Тип земли после отдыха",new String[]{"Выберите тип земли","Засушливая","Полярная","Умеренная","Тропическая"});landGroup.setVisibility(View.GONE);TextView landNote=text("Тип земли выбирается после продолжительного отдыха.",12,MUTED,false);landGroup.addView(landNote);space(landGroup,12);
         cls.onChange(pos->{subclass.setItems(subclassOptions(cls.getSelectedItem().toString()));landGroup.setVisibility(View.GONE);});subclass.onChange(pos->landGroup.setVisibility(pos>0&&subclass.getSelectedItem().equals("Круг земли")?View.VISIBLE:View.GONE));level.onChange(pos->{subclass.view.setEnabled(pos>=2);subclass.view.setAlpha(pos>=2?1f:.45f);if(pos<2){subclass.selected=0;subclass.refresh();landGroup.setVisibility(View.GONE);}});
         imageLabel=button("+  Добавить изображение",()->{ Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT); intent.setType("image/*"); intent.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(intent,42); },false); body.addView(imageLabel); space(body,16);
@@ -2391,10 +2391,12 @@ public class MainActivity extends Activity {
     }
 
     private void renderProfilePage(){JSONObject notes=characterSection("notes");LinearLayout box=card(body);String path=current.optString("image");if(!path.isEmpty()){ImageView image=new ImageView(this);image.setImageURI(Uri.fromFile(new File(path)));image.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(image,new LinearLayout.LayoutParams(-1,dp(160)));space(box,10);}for(String[] f:new String[][]{{"name","Имя"},{"species","Раса"},{"subspecies","Подвид"},{"class","Класс"},{"subclass","Подкласс"},{"background","Предыстория"}}){String key=f[0],label=f[1],v=current.optString(key);editableHeading(box,label.toUpperCase(java.util.Locale.ROOT),()->{
-            if(!key.equals("species")){editTextEntry(current,key,label,false);return;}
-            chooseFolk(v,index->{
+            if(!key.equals("species")&&!key.equals("class")){editTextEntry(current,key,label,false);return;}
+            boolean isClass=key.equals("class");
+            JSONArray rows=isClass?classTiles():folkCatalog();
+            chooseTile(rows,isClass,v,index->{
                 try{
-                    current.put("species",folkCatalog().getJSONObject(index).getString("name"));
+                    current.put(key,rows.getJSONObject(index).getString("name"));
                     save();redrawSheetKeepingScroll();
                 }catch(JSONException ignored){}
             },()->editTextEntry(current,key,label,false));
@@ -3134,7 +3136,7 @@ public class MainActivity extends Activity {
         restorePage();
     }
 
-    private android.graphics.Bitmap folkAtlas;
+
     private int folkSpeed(String name){
         if("Голиаф".equals(name))return 35;
         JSONObject row=guideFind(folkCatalog(),name);
@@ -3144,6 +3146,25 @@ public class MainActivity extends Activity {
         if(guideRaces==null)guideRaces=readAsset("guide_species.json");
         return guideRaces;
     }
+    private JSONArray classTiles(){
+        JSONArray rows=new JSONArray();
+        for(String name:classes){
+            try{rows.put(new JSONObject().put("name",name));}
+            catch(JSONException e){throw new IllegalStateException(e);}
+        }
+        return rows;
+    }
+    private Choice classChoice(LinearLayout parent){
+        Choice choice=select(parent,"Класс",classes);
+        choice.view.setOnClickListener(v->chooseTile(classTiles(),true,classes[choice.selected],index->{
+            if(choice.selected==index)return;
+            choice.selected=index;
+            choice.refresh();
+            if(choice.listener!=null)choice.listener.accept(index);
+        },null));
+        return choice;
+    }
+
     private Choice folkChoice(LinearLayout parent){
         JSONArray list=folkCatalog();
         String[] names=new String[list.length()];
@@ -3155,17 +3176,17 @@ public class MainActivity extends Activity {
         Choice choice=select(parent,"Народ",names);
         choice.selected=initial;
         choice.refresh();
-        choice.view.setOnClickListener(v->chooseFolk(names[choice.selected],index->{
+        choice.view.setOnClickListener(v->chooseTile(list,false,names[choice.selected],index->{
             choice.selected=index;
             choice.refresh();
         },null));
         return choice;
     }
 
-    private void chooseFolk(String selected,java.util.function.IntConsumer onPick,Runnable custom){
+    private void chooseTile(JSONArray list,boolean isClass,String selected,java.util.function.IntConsumer onPick,Runnable custom){
         LinearLayout wrap=column();
-        Dialog dialog=panelDialog("Выберите расу",wrap);
-        folkGrid(wrap,folkCatalog(),selected,index->{dialog.dismiss();onPick.accept(index);},true);
+        Dialog dialog=panelDialog(isClass?"Выберите класс":"Выберите расу",wrap);
+        tileGrid(wrap,list,isClass,selected,index->{dialog.dismiss();onPick.accept(index);},true);
         if(custom!=null){
             space(wrap,5);
             wrap.addView(button("Ввести вручную",()->{dialog.dismiss();custom.run();},false));
@@ -3175,30 +3196,28 @@ public class MainActivity extends Activity {
         showDialog(dialog);
     }
 
-    private void folkGrid(LinearLayout parent,JSONArray list,String selected,
+    private void tileGrid(LinearLayout parent,JSONArray list,boolean isClass,String selected,
                           java.util.function.IntConsumer pick,boolean inDialog){
         LinearLayout bar=new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);bar.setBaselineAligned(false);
         EditText search=editorInput("",false);
-        search.setHint("Поиск по расе или книге");
+        search.setHint(isClass?"Поиск по классу":"Поиск по расе или книге");
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         bar.addView(search,new LinearLayout.LayoutParams(0,dp(46),1));
         bar.addView(searchClear(search,GOLD),new LinearLayout.LayoutParams(dp(42),dp(46)));
         parent.addView(bar);space(parent,9);
         LinearLayout grid=inDialog?settingsList(parent):column();
         if(!inDialog)parent.addView(grid);
-        int width=widthDp();
-        int columns=inDialog?2:Math.min(5,Math.max(2,(width-32)/166));
-        if(width<335||getResources().getConfiguration().fontScale>1.45f)columns=1;
-        final int perRow=columns;
-        int height=dp(densityMode==0?80:densityMode==2?98:88);
+        final int perRow=3;
+        int height=dp(densityMode==0?64:densityMode==2?80:72);
         JSONObject mine=guideFind(list,selected);
-        FolkTile[] tiles=new FolkTile[list.length()];
+        GuideTile[] tiles=new GuideTile[list.length()];
         String[] keys=new String[list.length()];
         for(int i=0;i<tiles.length;i++){
             JSONObject row=list.optJSONObject(i);
-            keys[i]=guideKey(row.optString("name")+" "+row.optString("en")+" "+row.optString("book")+" "+row.optString("sourceBook"));
-            tiles[i]=new FolkTile(row,row==mine);
+            String english=isClass?classEnglish(row.optString("name")):row.optString("en");
+            keys[i]=guideKey(row.optString("name")+" "+english+" "+row.optString("book")+" "+row.optString("sourceBook"));
+            tiles[i]=new GuideTile(row,english,row==mine);
             int index=i;
             tiles[i].setOnClickListener(v->pick.accept(index));
         }
@@ -3234,46 +3253,43 @@ public class MainActivity extends Activity {
         });
         filter.run();
         if(inDialog&&mine!=null){
-            int selectedRow=mine.optInt("portrait")/perRow;
+            int position=0;
+            while(position<tiles.length&&!tiles[position].isSelected())position++;
+            int selectedRow=position/perRow;
             grid.post(()->{
                 if(search.length()==0&&selectedRow>1&&grid.getParent() instanceof ScrollView)
                     ((ScrollView)grid.getParent()).scrollTo(0,(selectedRow-1)*(height+dp(7)));
             });
         }
-        if(folkAtlas==null)new Thread(()->{
-            try(InputStream input=getAssets().open("folk_tiles.png")){
-                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
-                options.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
-                android.graphics.Bitmap image=android.graphics.BitmapFactory.decodeStream(input,null,options);
-                runOnUiThread(()->{
-                    if(isDestroyed()||isFinishing())return;
-                    folkAtlas=image;
-                    for(FolkTile tile:tiles)tile.invalidate();
-                });
-            }catch(IOException ignored){}
-        },"folk-portraits").start();
     }
 
-    // The supplied sheet has five portraits per row. Only the artwork at the right of each tile is drawn.
-    private final class FolkTile extends View {
+    private String classEnglish(String name){
+        for(int i=1;i<classKeys.length;i++){
+            if(classFilters[i].equals(name)){
+                String key=classKeys[i];
+                return Character.toUpperCase(key.charAt(0))+key.substring(1);
+            }
+        }
+        return "";
+    }
+
+    private final class GuideTile extends View {
         final android.graphics.Paint ink=new android.graphics.Paint(3);
-        final android.graphics.Rect src=new android.graphics.Rect();
-        final android.graphics.RectF bounds=new android.graphics.RectF(),art=new android.graphics.RectF();
-        final android.graphics.Path clip=new android.graphics.Path();
+        final android.graphics.RectF bounds=new android.graphics.RectF();
+        final android.graphics.drawable.Drawable icon;
         final String name,english,code;
         final int fill;
         final Typeface face,italic=Typeface.create("sans-serif",Typeface.ITALIC);
-        android.graphics.LinearGradient fade;
+
         String first,second;
         float headingSize;
-        FolkTile(JSONObject row,boolean active){
+        GuideTile(JSONObject row,String english,boolean active){
             super(MainActivity.this);
-            name=row.optString("name");english=row.optString("en");code=row.optString("book");
-            int id=row.optInt("portrait");
-            int right=269+(id%5)*268,top=18+(id/5)*98;
-            // The long original Dragonborn label extends into the top of its portrait.
-            if(id==16)src.set(right-78,top+26,right-13,top+88);
-            else src.set(right-92,top,right,top+88);
+            name=row.optString("name");this.english=english;code=row.optString("book","PH24");
+            int seal=Seals.icon(name);
+            icon=getDrawable(seal==0?R.drawable.guide_folk:seal).mutate();
+            icon.setTint(GOLD);
+            icon.setAlpha(active?255:205);
             fill=active?PRIMARY:PANEL;
             face=paper()?bookFonts().labelBold:Typeface.DEFAULT_BOLD;
             setContentDescription(name+", "+english+", "+code+(active?", выбрано":""));
@@ -3289,16 +3305,15 @@ public class MainActivity extends Activity {
             if(measured>width)ink.setTextSize(start*width/measured);
         }
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
-            float r=dp(9);
-            bounds.set(1,1,w-1,h-1);
-            clip.reset();clip.addRoundRect(bounds,r,r,android.graphics.Path.Direction.CW);
-            art.set(w-Math.round(h*src.width()/(float)src.height()),0,w,h);
-            fade=new android.graphics.LinearGradient(art.left,0,w,0,
-                new int[]{fill,fill,fill&0x00ffffff},new float[]{0,.10f,.71f},android.graphics.Shader.TileMode.CLAMP);
+            int inset=dp(1);
+            bounds.set(inset,inset,w-inset,h-inset);
+            int size=Math.min(Math.round(h*.36f),w/3);
+            int top=Math.round(h*.055f);
+            icon.setBounds((w-size)/2,top,(w+size)/2,top+size);
             first=name;second="";
             ink.setTypeface(face);
-            float max=w*.70f-dp(10);
-            float start=Math.min(sp(15),h*.20f);
+            float max=Math.max(1,w-dp(6));
+            float start=Math.min(sp(14),h*.20f);
             ink.setTextSize(start);
             if(ink.measureText(name)>max){
                 int split=name.indexOf(' ');
@@ -3308,46 +3323,36 @@ public class MainActivity extends Activity {
             fit(first,start,max);fit(second,ink.getTextSize(),max);headingSize=ink.getTextSize();
         }
         @Override protected void onDraw(android.graphics.Canvas canvas){
-            int h=getHeight(),w=getWidth(),left=dp(9);
-            canvas.save();canvas.clipPath(clip);
-            canvas.drawColor(fill);
-            if(folkAtlas!=null){
-                canvas.drawBitmap(folkAtlas,src,art,ink);
-                ink.setShader(fade);canvas.drawRect(art.left-1,0,w,h,ink);ink.setShader(null);
-            }
+            int h=getHeight(),w=getWidth();
+            ink.setColor(fill);
+            canvas.drawRoundRect(bounds,dp(9),dp(9),ink);
+            icon.draw(canvas);
+            ink.setTextAlign(android.graphics.Paint.Align.CENTER);
             ink.setColor(TEXT);ink.setTypeface(face);ink.setTextSize(headingSize);
-            float y=h*.26f;
-            canvas.drawText(first,left,y,ink);
-            if(!second.isEmpty()){y+=headingSize*1.07f;canvas.drawText(second,left,y,ink);}
+            float center=w*.5f;
+            if(second.isEmpty()){
+                canvas.drawText(first,center,h*.65f,ink);
+            }else{
+                canvas.drawText(first,center,h*.56f,ink);
+                canvas.drawText(second,center,h*.76f,ink);
+            }
             ink.setTypeface(italic);ink.setColor(MUTED);
-            fit(english,Math.min(sp(12),h*.15f),w*.66f-left);
-            canvas.drawText(english,left,y+h*.19f,ink);
+            fit(english,Math.min(sp(11),h*.155f),w-dp(8));
+            canvas.drawText(english,center,h*.93f,ink);
             ink.setTypeface(Typeface.DEFAULT_BOLD);ink.setColor(GOLD);
-            ink.setTextSize(Math.min(sp(10),h*.135f));
-            canvas.drawText((isSelected()?"✓  ":"")+code,left,h-dp(9),ink);
-            canvas.restore();
+            ink.setTextAlign(android.graphics.Paint.Align.RIGHT);
+            fit(code,Math.min(sp(9),h*.13f),Math.max(1,icon.getBounds().left-dp(5)));
+            canvas.drawText(code,w-dp(4),h*.21f,ink);
+            if(isSelected()){
+                ink.setTextAlign(android.graphics.Paint.Align.LEFT);
+                ink.setTextSize(h*.19f);
+                canvas.drawText("✓",dp(5),h*.24f,ink);
+            }
             ink.setColor(isSelected()||isFocused()?GOLD:LINE);
             ink.setStyle(android.graphics.Paint.Style.STROKE);
             ink.setStrokeWidth(isSelected()||isFocused()?dp(2):Math.max(1,dp(1)));
             canvas.drawRoundRect(bounds,dp(9),dp(9),ink);
             ink.setStyle(android.graphics.Paint.Style.FILL);
-        }
-    }
-
-    private void guideOptions(LinearLayout parent,JSONArray list,Dialog dialog){
-        JSONObject mine=guideFind(list,guideDefault(guideTab));
-        for(int i=0;i<list.length();i++){
-            JSONObject entry=list.optJSONObject(i);
-            String name=entry.optString("name");
-            TextView option=button(name+(entry==mine?"   ★":""),()->{
-                if(dialog!=null)dialog.dismiss();
-                pickGuide(name);
-            },entry==mine);
-            sealOption(option,name,entry==mine);
-            option.setTextSize(16);
-            option.setMinHeight(dp(54));
-            parent.addView(option);
-            space(parent,6);
         }
     }
 
@@ -3377,8 +3382,7 @@ public class MainActivity extends Activity {
         if(list.length()==0){guideParagraph(body,"Не удалось загрузить раздел.");return;}
         if(entry==null){
             guideHeading(body,prompt);
-            if(isClass)guideOptions(body,list,null);
-            else folkGrid(body,list,"",i->pickGuide(list.optJSONObject(i).optString("name")),false);
+            tileGrid(body,list,isClass,"",i->pickGuide(list.optJSONObject(i).optString("name")),false);
             return;
         }
         boolean mine=entry==guideFind(list,guideDefault(guideTab));
@@ -3397,14 +3401,7 @@ public class MainActivity extends Activity {
         heroHint.setPadding(0,0,dp(54),0);hero.addView(heroHint);
         hero.setContentDescription(entry.optString("name")+". "+prompt);
         hero.setOnClickListener(v->{
-            if(!isClass){chooseFolk(entry.optString("name"),i->pickGuide(list.optJSONObject(i).optString("name")),null);return;}
-            LinearLayout content=column(),items=column();
-            ScrollView scroll=new ScrollView(this);
-            scroll.addView(items);
-            content.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
-            Dialog dialog=panelDialog(prompt,content);
-            guideOptions(items,list,dialog);
-            showDialog(dialog);
+            chooseTile(list,isClass,entry.optString("name"),i->pickGuide(list.optJSONObject(i).optString("name")),null);
         });
         String basics=entry.optString("basics");
         if(!isClass){
