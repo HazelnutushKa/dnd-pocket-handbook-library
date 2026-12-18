@@ -17,15 +17,21 @@ public class MainActivity extends Activity {
     private int BG=0xff1d202a, PANEL=0xff222b40, GOLD=0xff90b1f5, TEXT=0xffedf0fa, MUTED=0xff94a2bc, LINE=0xff364766, HEADER=0xff27334f, PRIMARY=0xff405d96;
     private static final int DEFAULT_THEME=4; // Книга игрока
     private int selectedTheme=DEFAULT_THEME;
-    private final String[] themeNames={"Лунная ночь","Изумрудный лес","Багровые сумерки","Аметистовая тайна","Книга игрока","AMOLED"};
-    private final String[] themeNotes={"Синяя · классическая","Зелёная · лесная","Бордовая · тёплая","Фиолетовая · магическая","Пергамент · бордовые чернила","Чёрная · ледяное серебро"};
+    private final String[] themeNames={"Лунная ночь","Изумрудный лес","Багровые сумерки","Аметистовая тайна","Книга игрока","AMOLED","Морская бездна","Кузня титанов","Дневник странника"};
+    private static final String[] themeNotes={"Сапфир · Philosopher","Хвоя · Kurale","Бордо · Yeseva One","Аметист · Gabriela","Пергамент · Alegreya SC","Лёд · Play","Бирюза · Alice","Медь · Russo One","Шалфей · Neucha"};
+    private static final int[] themeFonts={R.font.philosopher,R.font.kurale,R.font.yesevaone,R.font.gabriela,
+        R.font.alegreya_sc_bold,R.font.play,R.font.alice,R.font.russoone,R.font.neucha};
+    private Typeface displayFace;
     private final int[][] themeColors={
         {0xff1d202a,0xff222b40,0xff90b1f5,0xffedf0fa,0xff94a2bc,0xff364766,0xff27334f,0xff405d96},
         {0xff19241f,0xff21362c,0xffa4d5b4,0xffeef7ef,0xffa9bfb0,0xff405e4d,0xff2a4738,0xff417359},
         {0xff251d25,0xff392a34,0xffedaec2,0xfffaedf1,0xffc7adb7,0xff644555,0xff4b3341,0xff8a5069},
         {0xff211d2b,0xff30283f,0xffcbb6f4,0xfff3effa,0xffb8abc9,0xff55466b,0xff403453,0xff6c578c},
         {0xfff4ead5,0xfffff9ea,0xff882d21,0xff32251e,0xff655343,0xffcfb890,0xffeddebd,0xffe6c690},
-        {0xff000000,0xff101215,0xff9ee4ed,0xfff2f7fa,0xffadbcc4,0xff36414b,0xff1a2129,0xff20454f}
+        {0xff000000,0xff101215,0xff9ee4ed,0xfff2f7fa,0xffadbcc4,0xff36414b,0xff1a2129,0xff20454f},
+        {0xff061d25,0xff0d303c,0xff6ee4ce,0xffe6f9fa,0xffa0c6ce,0xff295965,0xff164450,0xff11645e},
+        {0xff201c1a,0xff302926,0xffffb16d,0xfffff1de,0xffd0b9a5,0xff694838,0xff483429,0xff87441f},
+        {0xffe3ebdf,0xfff9fbf2,0xff285c46,0xff1d3129,0xff516657,0xffa1b7a4,0xffd2e3d1,0xffb7d6bf}
     };
     private LinearLayout root, body, navigation, headingRow, topRow;
     private JSONArray characters = new JSONArray();
@@ -210,7 +216,7 @@ public class MainActivity extends Activity {
     private void load() { try { characters=new JSONArray(getSharedPreferences("MainActivity",MODE_PRIVATE).getString("characters", "[]")); } catch(Exception e) { characters=new JSONArray(); } }
     private void save() { combat=null;combatOwner=null;guideProjection=null;guideOwner=null;getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putString("characters",characters.toString()).apply(); }
     private int dp(int n) { return (int)(n*getResources().getDisplayMetrics().density+.5f); }
-    private GradientDrawable shape(int color, int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); if(color==PANEL)d.setStroke(dp(1),LINE);else if(paper()&&(color==HEADER||color==PRIMARY))d.setStroke(dp(1),color==PRIMARY?0xffb28449:LINE); return d; }
+    private GradientDrawable shape(int color, int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); if(color==PANEL)d.setStroke(dp(1),LINE);else if(paper()&&(color==HEADER||color==PRIMARY))d.setStroke(dp(1),color==PRIMARY&&bookTheme()?0xffb28449:LINE); return d; }
     private BookFonts bookFonts;
     private BookFonts bookFonts(){
         if(bookFonts==null)bookFonts=new BookFonts(getResources());
@@ -228,11 +234,12 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextColor(color);
         t.setTextSize(size);
-        if(paper()){
+        if(bookTheme()){
             Typeface font=bookFonts().face(s,size,bold);
             t.setTypeface(font);
             if(font==bookFonts().heading)t.setTextSize(size+1);
         }
+        else if(bold&&size>=15&&s!=null&&!s.isEmpty()&&Character.isLetter(s.charAt(0)))t.setTypeface(displayFace);
         else if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         return t;
     }
@@ -409,7 +416,7 @@ public class MainActivity extends Activity {
     private void start(String eyebrow,String title,String subtitle) {
         releasePage();
         root=column(); root.setClipToPadding(false);int gutter=pageGutter(),above=dp(shortWindow()?5:16),below=dp(shortWindow()?4:10);root.setPadding(gutter,above,gutter,below); root.setOnApplyWindowInsetsListener((view,insets)->{int top=insets.getSystemWindowInsetTop();int bottom=insets.getSystemWindowInsetBottom();view.setPadding(gutter+insets.getSystemWindowInsetLeft(),above+top,gutter+insets.getSystemWindowInsetRight(),below+bottom);return insets.consumeSystemWindowInsets();}); root.setBackgroundColor(BG); setContentView(root); root.requestApplyInsets();
-        topRow=new LinearLayout(this); topRow.setGravity(Gravity.CENTER_VERTICAL); boolean isReference=eyebrow.startsWith("Справочник"); TextView e=text(isReference?title+"  /  D&D 2024":eyebrow.toUpperCase(),isReference?18:11,isReference?TEXT:GOLD,true); if(paper())e.setTypeface(isReference?bookFonts().title:bookFonts().folio); e.setLetterSpacing(paper()?.035f:.085f);
+        topRow=new LinearLayout(this); topRow.setGravity(Gravity.CENTER_VERTICAL); boolean isReference=eyebrow.startsWith("Справочник"); TextView e=text(isReference?title+"  /  D&D 2024":eyebrow.toUpperCase(),isReference?18:11,isReference?TEXT:GOLD,true); if(isReference)e.setTypeface(displayFace);else if(bookTheme())e.setTypeface(bookFonts().folio); e.setLetterSpacing(isReference?.025f:paper()?.035f:.085f);
         if(!isReference){e.setPadding(0,0,dp(6),0);fitAction(e,11);}if(isReference){e.setPadding(0,0,dp(8),0);e.setTextColor(paper()?GOLD:TEXT);e.setMaxLines(1);fitLabel(e,getResources().getDisplayMetrics().widthPixels-dp(96));}
          topRow.addView(e,new LinearLayout.LayoutParams(0,-2,1));
         if(isReference){
@@ -428,7 +435,7 @@ public class MainActivity extends Activity {
                 final android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
                 @Override protected void onDraw(android.graphics.Canvas canvas){
                     float y=getHeight()/2f,x=getWidth()/2f;
-                    ink.setColor(0xffb38750);ink.setStrokeWidth(dp(1));
+                    ink.setColor(bookTheme()?0xffb38750:LINE);ink.setStrokeWidth(dp(1));
                     canvas.drawLine(0,y,x-dp(7),y,ink);canvas.drawLine(x+dp(7),y,getWidth(),y,ink);
                     canvas.save();canvas.rotate(45,x,y);ink.setColor(GOLD);
                     canvas.drawRect(x-dp(2),y-dp(2),x+dp(2),y+dp(2),ink);canvas.restore();
@@ -436,12 +443,12 @@ public class MainActivity extends Activity {
             };
             root.addView(rule,new LinearLayout.LayoutParams(-1,dp(11)));
         }else space(root,7);
-        headingRow=new LinearLayout(this);headingRow.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(title,29,TEXT,true); heading.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD)); headingRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));boolean inlineHero=!isReference&&lowWide()&&selectedTab==0;
+        headingRow=new LinearLayout(this);headingRow.setGravity(Gravity.CENTER_VERTICAL);TextView heading=text(title,29,TEXT,true); heading.setTypeface(displayFace); headingRow.addView(heading,new LinearLayout.LayoutParams(0,-2,1));boolean inlineHero=!isReference&&lowWide()&&selectedTab==0;
         if(inlineHero){e.setText(title+"   ·   "+subtitle);fitAction(e,16);}
         if(!isReference&&!inlineHero){heading.setMaxLines(2);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);if(shortWindow())heading.setTextSize(22);root.addView(headingRow);} if(!inlineHero&&!isReference&&!subtitle.isEmpty()) { space(root,5); root.addView(text(subtitle,13,MUTED,false)); }
         space(root,shortWindow()?4:isReference?8:18); ScrollView scroll=new ThemedScrollView(); scroll.setFillViewport(false); body=column(); scroll.addView(body); LinearLayout.LayoutParams scrollParams=new LinearLayout.LayoutParams(-1,0,1);scrollParams.rightMargin=-dp(10);scroll.setPadding(0,0,dp(10),0);root.addView(scroll,scrollParams); if(slideDirection!=0){ scroll.setAlpha(.35f); scroll.setTranslationX(dp(48)*slideDirection); scroll.animate().alpha(1f).translationX(0).setDuration(250).setInterpolator(new android.view.animation.DecelerateInterpolator()).start(); slideDirection=0; }
     }
-    private Dialog panelDialog(String title, LinearLayout content) { Dialog dialog=new Dialog(this); dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); LinearLayout panel=column(); int inset=dp(narrow()||shortWindow()?12:20);panel.setPadding(inset,inset,inset,inset); panel.setBackground(shape(PANEL,12)); TextView heading=text(title,21,TEXT,true); heading.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD)); panel.addView(heading); space(panel,shortWindow()?8:16); panel.addView(content); DialogViewport viewport=new DialogViewport(content);viewport.addView(panel);dialog.setContentView(viewport); Window window=dialog.getWindow(); if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent); window.setLayout(dialogWidth(),WindowManager.LayoutParams.WRAP_CONTENT); window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); window.setDimAmount(.65f); window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);} return dialog; }
+    private Dialog panelDialog(String title, LinearLayout content) { Dialog dialog=new Dialog(this); dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); LinearLayout panel=column(); int inset=dp(narrow()||shortWindow()?12:20);panel.setPadding(inset,inset,inset,inset); panel.setBackground(shape(PANEL,12)); TextView heading=text(title,21,TEXT,true); heading.setTypeface(displayFace); panel.addView(heading); space(panel,shortWindow()?8:16); panel.addView(content); DialogViewport viewport=new DialogViewport(content);viewport.addView(panel);dialog.setContentView(viewport); Window window=dialog.getWindow(); if(window!=null){window.setBackgroundDrawableResource(android.R.color.transparent); window.setLayout(dialogWidth(),WindowManager.LayoutParams.WRAP_CONTENT); window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); window.setDimAmount(.65f); window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);} return dialog; }
     private void showDialog(Dialog dialog) { if(isFinishing()||isDestroyed())return;openPanels.add(dialog);dialog.show(); Window window=dialog.getWindow(); if(window!=null){window.setLayout(dialogWidth(),WindowManager.LayoutParams.WRAP_CONTENT);openPanel(window);} }
     private void showInfo(String title,String message) { LinearLayout content=column(); content.addView(text(message,14,MUTED,false)); space(content,18); Dialog dialog=panelDialog(title,content); content.addView(button("Понятно",dialog::dismiss,true)); showDialog(dialog); }
     private void showMenu(View anchor) { LinearLayout content=column(); Dialog dialog=panelDialog("Меню",content);
@@ -455,7 +462,8 @@ public class MainActivity extends Activity {
                 view.getTextSize()*pixels/measured);
     }
 
-    private boolean paper(){return selectedTheme==DEFAULT_THEME;}
+    private boolean paper(){return selectedTheme==DEFAULT_THEME||selectedTheme==8;}
+    private boolean bookTheme(){return selectedTheme==DEFAULT_THEME;}
     private void barContrast(){
         View decor=getWindow().getDecorView();
         int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
@@ -495,11 +503,56 @@ public class MainActivity extends Activity {
         seal(option,key,active?PRIMARY:PANEL,36,7,false);
     }
 
-    private void applyTheme(int value){selectedTheme=value>=0&&value<themeColors.length?value:DEFAULT_THEME;int[] c=themeColors[selectedTheme];BG=c[0];PANEL=c[1];GOLD=c[2];TEXT=c[3];MUTED=c[4];LINE=c[5];HEADER=c[6];PRIMARY=c[7];barContrast();}
+    private void applyTheme(int value){selectedTheme=value>=0&&value<themeColors.length?value:DEFAULT_THEME;displayFace=getResources().getFont(themeFonts[selectedTheme]);int[] c=themeColors[selectedTheme];BG=c[0];PANEL=c[1];GOLD=c[2];TEXT=c[3];MUTED=c[4];LINE=c[5];HEADER=c[6];PRIMARY=c[7];barContrast();}
     private void changeTheme(int value){if(value==selectedTheme){showThemes();return;}int oldScroll=body!=null&&body.getParent() instanceof ScrollView?((ScrollView)body.getParent()).getScrollY():0;applyTheme(value);getSharedPreferences("MainActivity",MODE_PRIVATE).edit().putInt("theme",selectedTheme).apply();getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);updatePinnedIcon(false);int tab=selectedTab;if(tab==0){if(current==null)guestSheet();else sheet();}else if(tab==1)spellCatalog();else if(tab==2)reference(2);else if(tab==3||tab==4)reference(tab);else home();if(body!=null&&body.getParent() instanceof ScrollView){ScrollView scroll=(ScrollView)body.getParent();if(tab==1)scroll.post(()->restoreSpellScroll(scroll,oldScroll));else if(tab==4)scroll.post(()->((ThemedScrollView)scroll).restorePosition(oldScroll));else if(tab==3)scroll.post(()->restoreEquipmentScroll(scroll,oldScroll));else scroll.post(()->scroll.scrollTo(0,oldScroll));}showThemes();}
-    private void showThemes(){LinearLayout content=column();LinearLayout wrapper=column();ScrollView list=new ScrollView(this);list.addView(content);wrapper.addView(list,new LinearLayout.LayoutParams(-1,0,1));Dialog dialog=panelDialog("Темы оформления",wrapper);content.addView(text("Выберите тему приложения. Цвет закреплённого ярлыка тоже изменится.",13,MUTED,false));space(content,12);for(int i=0;i<themeNames.length;i++){final int index=i;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),spacing(8),dp(10),spacing(8));row.setBackground(shape(i==selectedTheme?HEADER:PANEL,8));View swatch=new View(this);swatch.setBackground(shape(themeColors[i][2],6));row.addView(swatch,new LinearLayout.LayoutParams(dp(32),dp(32)));LinearLayout labels=column();labels.setPadding(dp(12),0,0,0);labels.addView(text(themeNames[i],15,TEXT,true));labels.addView(text(themeNotes[i],12,MUTED,false));row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));TextView marker=text(i==selectedTheme?"✓":"›",21,i==selectedTheme?GOLD:MUTED,true);marker.setGravity(Gravity.CENTER);row.addView(marker,new LinearLayout.LayoutParams(dp(30),dp(40)));row.setContentDescription(themeNames[i]+(i==selectedTheme?", выбрана":""));row.setOnClickListener(v->{dialog.dismiss();changeTheme(index);});pressAnimation(row);row.setMinimumHeight(dp(58));content.addView(row,new LinearLayout.LayoutParams(-1,-2));space(content,7);}wrapper.addView(button("Готово",()->{dialog.dismiss();settings();},false));showDialog(dialog);}
+    private void showThemes(){
+        LinearLayout wrapper=column(),content=settingsList(wrapper);
+        Dialog dialog=panelDialog("Темы оформления",wrapper);
+        int[] symbols={R.drawable.sigil_moon,R.drawable.sigil_oak,R.drawable.sigil_flame,
+            R.drawable.item_gem,R.drawable.sigil_tome,R.drawable.sigil_spark,
+            R.drawable.sigil_trident,R.drawable.sigil_helm,R.drawable.sigil_compass};
+        for(int i=0;i<themeNames.length;i++){
+            int index=i;
+            int[] colors=themeColors[i];
+            boolean active=i==selectedTheme;
+            LinearLayout row=new LinearLayout(this);
+            row.setBaselineAligned(false);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10),spacing(10),dp(8),spacing(10));
+            GradientDrawable surface=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{colors[6],colors[1]});
+            surface.setCornerRadius(dp(10));
+            surface.setStroke(dp(active?2:1),colors[active?2:5]);
+            row.setBackground(surface);
+            ImageView icon=new ImageView(this);
+            icon.setImageResource(symbols[i]);
+            icon.setColorFilter(colors[2]);
+            row.addView(icon,new LinearLayout.LayoutParams(dp(32),dp(32)));
+            LinearLayout labels=column();
+            labels.setPadding(dp(10),0,0,0);
+            TextView title=text(themeNames[i],18,colors[3],true);
+            title.setTypeface(getResources().getFont(themeFonts[i]));
+            labels.addView(title);
+            TextView note=text(themeNotes[i],12,colors[4],false);
+            note.setTypeface(Typeface.DEFAULT);
+            labels.addView(note);
+            row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+            TextView marker=text(active?"✓":"›",20,colors[2],true);
+            marker.setGravity(Gravity.CENTER);
+            row.addView(marker,new LinearLayout.LayoutParams(dp(24),dp(38)));
+            row.setContentDescription(themeNames[i]+(active?", выбрана":""));
+            row.setSelected(active);
+            row.setOnClickListener(v->{dialog.dismiss();changeTheme(index);});
+            pressAnimation(row);
+            content.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            space(content,7);
+            if(active)row.post(()->row.requestRectangleOnScreen(new android.graphics.Rect(0,0,row.getWidth(),row.getHeight()),true));
+        }
+        space(wrapper,6);
+        wrapper.addView(button("Готово",()->{dialog.dismiss();settings();},false));
+        showDialog(dialog);
+    }
     private void enableLegacyLaunchers(){android.content.pm.PackageManager pm=getPackageManager();for(String name:new String[]{".LauncherBlue",".LauncherGreen",".LauncherRed",".LauncherPurple"})try{android.content.ComponentName component=new android.content.ComponentName(this,getPackageName()+name);int state=pm.getComponentEnabledSetting(component);if(state==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED||state==android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER)pm.setComponentEnabledSetting(component,android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,android.content.pm.PackageManager.DONT_KILL_APP);}catch(IllegalArgumentException e){android.util.Log.w("Grimuar","Launcher unavailable",e);}}
-    private android.content.pm.ShortcutInfo homeShortcut(){int[] icons={R.mipmap.icon_blue,R.mipmap.icon_green,R.mipmap.icon_red,R.mipmap.icon_purple,R.mipmap.icon_book,R.mipmap.icon_amoled};Intent open=new Intent(this,MainActivity.class);open.setAction(Intent.ACTION_VIEW);return new android.content.pm.ShortcutInfo.Builder(this,"grimuar-home").setShortLabel(getString(R.string.app_name)).setLongLabel(getString(R.string.app_name)).setIcon(android.graphics.drawable.Icon.createWithResource(this,icons[selectedTheme])).setIntent(open).setActivity(new android.content.ComponentName(this,getPackageName()+".LauncherBlue")).build();}
+    private android.content.pm.ShortcutInfo homeShortcut(){int[] icons={R.mipmap.icon_blue,R.mipmap.icon_green,R.mipmap.icon_red,R.mipmap.icon_purple,R.mipmap.icon_book,R.mipmap.icon_amoled,R.mipmap.icon_sea,R.mipmap.icon_forge,R.mipmap.icon_diary};Intent open=new Intent(this,MainActivity.class);open.setAction(Intent.ACTION_VIEW);return new android.content.pm.ShortcutInfo.Builder(this,"grimuar-home").setShortLabel(getString(R.string.app_name)).setLongLabel(getString(R.string.app_name)).setIcon(android.graphics.drawable.Icon.createWithResource(this,icons[selectedTheme])).setIntent(open).setActivity(new android.content.ComponentName(this,getPackageName()+".LauncherBlue")).build();}
     private void updatePinnedIcon(boolean onlyRename){try{android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);if(manager==null)return;for(android.content.pm.ShortcutInfo item:manager.getPinnedShortcuts())if("grimuar-home".equals(item.getId())){if(onlyRename&&getString(R.string.app_name).contentEquals(String.valueOf(item.getShortLabel())))break;manager.updateShortcuts(java.util.Collections.singletonList(homeShortcut()));break;}}catch(Exception e){android.util.Log.w("Grimuar","Could not update pinned shortcut",e);}}
     private void pinHomeShortcut(){android.content.pm.ShortcutManager manager=getSystemService(android.content.pm.ShortcutManager.class);if(manager==null||!manager.isRequestPinShortcutSupported()){showInfo("Ярлык","Этот рабочий стол не поддерживает добавление ярлыков из приложения.");return;}try{if(!manager.requestPinShortcut(homeShortcut(),null))showInfo("Ярлык","Не удалось добавить ярлык на рабочий стол.");}catch(Exception e){showInfo("Ярлык","Не удалось добавить ярлык на рабочий стол.");}}
     private void settings(){LinearLayout content=column();Dialog dialog=panelDialog("Настройки",content);content.addView(button("Темы · "+themeNames[selectedTheme],()->{dialog.dismiss();showThemes();},false));space(content,9);
@@ -1085,7 +1138,7 @@ public class MainActivity extends Activity {
         label.setGravity(Gravity.CENTER);
         label.setSingleLine(true);
         label.setHorizontallyScrolling(false);
-        label.setTypeface(paper()?(active?bookFonts().labelBold:bookFonts().label):Typeface.create("sans-serif",active?Typeface.BOLD:Typeface.NORMAL));
+        label.setTypeface(bookTheme()?(active?bookFonts().labelBold:bookFonts().label):Typeface.create("sans-serif",active?Typeface.BOLD:Typeface.NORMAL));
         fitAction(label,compact||active?11:10);
         label.setIncludeFontPadding(false);
         label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -1677,7 +1730,16 @@ public class MainActivity extends Activity {
     private TextView editIcon(String description,Runnable action){TextView icon=text("✎",20,GOLD,true);icon.setGravity(Gravity.CENTER);icon.setScaleX(-1f);icon.setContentDescription(description);icon.setOnClickListener(v->action.run());return icon;}
     private void flipInlinePencil(TextView view){String value=view.getText().toString();int start=value.indexOf('✎');if(start<0)return;android.text.SpannableString span=new android.text.SpannableString(value);span.setSpan(new android.text.style.ReplacementSpan(){@Override public int getSize(android.graphics.Paint paint,CharSequence text,int s,int e,android.graphics.Paint.FontMetricsInt fm){return (int)Math.ceil(paint.measureText("✎"));}@Override public void draw(android.graphics.Canvas canvas,CharSequence text,int s,int e,float x,int top,int y,int bottom,android.graphics.Paint paint){float width=paint.measureText("✎");canvas.save();canvas.scale(-1f,1f,x+width/2f,0);canvas.drawText("✎",x,y,paint);canvas.restore();}},start,start+1,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);view.setText(span);}
     private void editableHeading(LinearLayout parent,String title,Runnable action){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(text(title,11,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));row.addView(editIcon("Изменить: "+title,action),new LinearLayout.LayoutParams(dp(42),dp(42)));parent.addView(row);}
-    private View rollCell(String label,String value,Runnable action){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBackground(shape(PANEL,6));TextView caption=text(label,9,MUTED,true);caption.setGravity(Gravity.CENTER);caption.setSingleLine(true);caption.setHorizontallyScrolling(false);caption.setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP);row.addView(caption,new LinearLayout.LayoutParams(0,-1,1));TextView number=text(value,13,TEXT,true);number.setGravity(Gravity.CENTER);number.setBackground(shape(HEADER,5));number.setContentDescription("Бросить "+label+" "+value);number.setOnClickListener(v->action.run());row.addView(number,new LinearLayout.LayoutParams(dp(getResources().getConfiguration().screenWidthDp<355?32:40),-1));return row;}
+    private TextView rollNumber(String label,String value,Runnable action){
+        TextView number=text(value,14,TEXT,true);
+        number.setGravity(Gravity.CENTER);
+        number.setIncludeFontPadding(false);
+        fitAction(number,14);
+        number.setContentDescription("Бросить "+label+" "+value);
+        number.setOnClickListener(v->action.run());
+        pressAnimation(number);
+        return number;
+    }
     private EditText editorInput(String value,boolean multiline){EditText input=inputField();input.setTextColor(TEXT);input.setHintTextColor(MUTED);input.setTextSize(15);input.setPadding(dp(10),spacing(8),dp(10),spacing(8));input.setBackground(shape(HEADER,6));input.setSingleLine(!multiline);if(multiline){input.setGravity(Gravity.TOP);input.setMinLines(4);}input.setText(value);return input;}
     private void editTextEntry(JSONObject section,String key,String label,boolean multiline){LinearLayout content=column();EditText input=editorInput(section.optString(key),multiline);content.addView(input,new LinearLayout.LayoutParams(-1,dp(multiline?180:48)));space(content,10);Dialog dialog=panelDialog(label,content);content.addView(button("Сохранить",()->{String value=input.getText().toString().trim();if(section==current&&key.equals("name")&&value.isEmpty()){showInfo("Укажите имя","Имя персонажа не может быть пустым.");return;}try{section.put(key,value);if(section==current&&key.equals("class"))filterCharacterId="";save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ignored){}},true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
     private void editAbility(String name,String key,String[] keys,String[] labels,String[] bases){JSONObject abilities=characterSection("abilities"),skills=characterSection("skills"),saves=characterSection("saves");LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout fields=column();scroll.addView(fields);int skillCount=0;for(String base:bases)if(key.equals(base))skillCount++;content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(Math.min(310,185+skillCount*52))));fields.addView(text("БАЗОВОЕ ЗНАЧЕНИЕ",11,GOLD,true));space(fields,5);EditText score=editorInput(abilities.optString(key),false);score.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);fields.addView(numberStepper(score,1,30),new LinearLayout.LayoutParams(-1,dp(48)));scorePreview(fields,score,key);checkLine(fields,key);space(fields,8);boolean[] saveProf={proficiencyMultiplier(saves.optJSONObject(key))>0};ProficiencyMark saveMark=new ProficiencyMark(saveProf[0]?1:0);LinearLayout saveRow=proficiencyRow(effects().saves.contains(key)?"Спасбросок · от особенности":"Владение спасброском",saveMark);Runnable updateSave=()->{saveMark.setLevel(effects().saves.contains(key)||saveProf[0]?1:0);saveRow.setContentDescription("Спасбросок: "+(saveProf[0]?"владение":"нет владения"));};updateSave.run();saveRow.setEnabled(!effects().saves.contains(key));saveRow.setOnClickListener(v->{saveProf[0]=!saveProf[0];updateSave.run();});fields.addView(saveRow,new LinearLayout.LayoutParams(-1,dp(48)));saveLine(fields);if(!saveProf[0])trainingLine(fields,effects().saveSources.get(key),"Владение");space(fields,8);fields.addView(text(skillCount==0?"Нет связанных навыков":"НАВЫКИ · нажмите, чтобы сменить владение",11,GOLD,true));int[] draft=new int[keys.length];for(int i=0;i<keys.length;i++){draft[i]=proficiencyMultiplier(skills.optJSONObject(keys[i]));if(!key.equals(bases[i]))continue;final int n=i;space(fields,4);ProficiencyMark mark=new ProficiencyMark(draft[n]);int floor=effects().skills.getOrDefault(keys[n],0);int initial=draft[n];LinearLayout choice=proficiencyRow(labels[n]+(floor>0?" · от особенности":""),mark);choice.setEnabled(floor<2);Runnable update=()->{mark.setLevel(Math.max(floor,draft[n]));choice.setContentDescription(labels[n]+": "+(Math.max(floor,draft[n])==0?"нет владения":Math.max(floor,draft[n])==1?"владение":"мастерство"));};update.run();choice.setOnClickListener(v->{draft[n]=floor==1?(draft[n]==2?Math.min(initial,1):2):(draft[n]+1)%3;update.run();});fields.addView(choice,new LinearLayout.LayoutParams(-1,dp(48)));if(floor>initial)skillGrantLines(fields,keys[n],floor,0);int extra=orderSkillBonus(current.optJSONObject("sheet"),keys[n]);if(extra!=0)bonusLine(fields,bonusFeature("Жрец".equals(current.optString("class"))?"Божественный орден":"Первозданный орден",""),signed(extra));}space(content,8);Dialog dialog=panelDialog(name,content);content.addView(button("Сохранить",()->{try{String raw=score.getText().toString().trim();int value=Integer.parseInt(raw);if(value<1||value>30)throw new NumberFormatException();abilities.put(key,value);JSONObject save=saves.optJSONObject(key);if(save==null){save=new JSONObject();saves.put(key,save);}save.put("isProf",saveProf[0]);for(int i=0;i<keys.length;i++){if(!key.equals(bases[i]))continue;JSONObject skill=skills.optJSONObject(keys[i]);if(skill==null){skill=new JSONObject();skill.put("name",keys[i]);skill.put("baseStat",key);skills.put(keys[i],skill);}skill.put("isProf",draft[i]);}save();dialog.dismiss();redrawSheetKeepingScroll();}catch(NumberFormatException e){showInfo("Проверьте значение","Введите характеристику от 1 до 30.");}catch(JSONException ignored){}},true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
@@ -2276,9 +2338,165 @@ public class MainActivity extends Activity {
         space(body,9);
     }
 
-    private void renderCompactSkills(){JSONObject sheet=current.optJSONObject("sheet"),abilities=effectiveAbilities(),skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");int prof=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);boolean stacked=stackDetails();LinearLayout columns=new LinearLayout(this),left=column(),right=column();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(0,0,dp(4),0);columns.addView(left,lp);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-2,1);rp.setMargins(dp(4),0,0,0);columns.addView(right,rp);if(stacked){right.setVisibility(View.GONE);lp.rightMargin=0;}body.addView(columns);String[] akeys={"str","con","int","dex","wis","cha"},anames={"Сила","Телосложение","Интеллект","Ловкость","Мудрость","Харизма"};String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};for(int i=0;i<akeys.length;i++){String key=akeys[i],name=anames[i];LinearLayout column=stacked||i<3?left:right;boolean present=abilities.has(key);int score=abilities.optInt(key),base=present?abilityModifier(score):0,saveMult=effects().saves.contains(key)?1:proficiencyMultiplier(saves==null?null:saves.optJSONObject(key)),saveBonus=base+prof*saveMult+protection();LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(name.toUpperCase(java.util.Locale.ROOT),13,TEXT,true);title.setMaxLines(1);title.setGravity(Gravity.CENTER_VERTICAL);
-        int titleSpace=Math.max(dp(45),(getResources().getDisplayMetrics().widthPixels-2*pageGutter()-dp(8))/(stacked?1:2)-dp(67));
-        fitLabel(title,titleSpace-dp(3));title.setMaxWidth(titleSpace);header.addView(title,new LinearLayout.LayoutParams(-2,dp(42)));header.addView(editIcon("Изменить "+name,()->editAbility(name,key,keys,labels,bases)),new LinearLayout.LayoutParams(dp(34),dp(42)));header.addView(new View(this),new LinearLayout.LayoutParams(0,dp(1),1));TextView scoreView=text(present?String.valueOf(score):"—",17,TEXT,true);scoreView.setGravity(Gravity.CENTER);header.addView(scoreView,new LinearLayout.LayoutParams(dp(30),dp(42)));column.addView(header);LinearLayout rolls=new LinearLayout(this);rolls.addView(rollCell("ПРОВ.",present?signed(base+charm(key)):"—",()->{if(present)sheetCheck(name,base+charm(key),key,null,0,prof,false);}),new LinearLayout.LayoutParams(0,dp(42),1));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,dp(42),1);sp.setMargins(dp(4),0,0,0);rolls.addView(rollCell("СПАС.",present?signed(saveBonus):"—",()->{if(present)sheetCheck("Спасбросок · "+name,saveBonus,key,null,saveMult,prof,true);}),sp);column.addView(rolls);space(column,4);for(int j=0;j<keys.length;j++){if(!key.equals(bases[j]))continue;JSONObject entry=skills==null?null:skills.optJSONObject(keys[j]);int mult=effectiveSkill(keys[j],entry),bonus=base+charm(key)+skillProficiency(prof,mult)+orderSkillBonus(sheet,keys[j]);String skillName=labels[j],skillKey=keys[j];LinearLayout skill=new LinearLayout(this);skill.setGravity(Gravity.CENTER_VERTICAL);skill.setPadding(0,0,dp(5),0);ProficiencyMark skillMark=new ProficiencyMark(mult);skill.addView(skillMark,new LinearLayout.LayoutParams(dp(26),dp(44)));TextView skillLabel=text(skillName,11,TEXT,mult>0);skillLabel.setContentDescription(skillName+": "+(mult==0?"нет владения":mult==1?"владение":"мастерство"));skillLabel.setMaxLines(2);skillLabel.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);skill.addView(skillLabel,new LinearLayout.LayoutParams(0,-2,1));TextView bonusLabel=text(present?signed(bonus):"—",14,TEXT,true);bonusLabel.setGravity(Gravity.CENTER);skill.addView(bonusLabel,new LinearLayout.LayoutParams(dp(35),dp(42)));bonusLabel.setContentDescription("Бросить "+skillName+", "+(present?signed(bonus):"характеристика не задана"));bonusLabel.setOnClickListener(v->{if(present)sheetCheck(skillName,bonus,key,skillKey,mult,prof,false);});column.addView(skill,new LinearLayout.LayoutParams(-1,dp(44)));space(column,4);}space(column,10);}space(body,8);body.addView(text("Закрашенный круг — владение, двойной — мастерство. Нажмите на число для броска.",11,MUTED,false));}
+    // Size each label against its actual column, including split-screen windows.
+    private final class SkillLabel extends TextView{
+        private final String full;
+        private final float normal;
+        private int lastWidth;
+        SkillLabel(String label,boolean trained){
+            super(MainActivity.this);
+            full=label;
+            setTextColor(TEXT);
+            setTextSize(12);
+            normal=getTextSize();
+            setTypeface(trained?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
+            setIncludeFontPadding(false);
+            setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        }
+        @Override protected void onMeasure(int ws,int hs){
+            int available=MeasureSpec.getSize(ws)-getPaddingLeft()-getPaddingRight()-dp(1);
+            if(available>0&&available!=lastWidth){
+                lastWidth=available;
+                android.text.TextPaint measure=new android.text.TextPaint(getPaint());
+                measure.setTextSize(normal);
+                String[] words=full.split(" ");
+                int safe=Math.max(1,available-dp(3));
+                for(int i=0;i<words.length;i++){
+                    if(measure.measureText(words[i])*.86f<=safe)continue;
+                    int cut=breakAt(words[i]);
+                    if(cut>0)words[i]=words[i].substring(0,cut)+"-\n"+words[i].substring(cut);
+                }
+                String label=android.text.TextUtils.join(" ",words);
+                float longest=1;
+                for(String part:label.split("[ \n]"))longest=Math.max(longest,measure.measureText(part));
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,Math.min(normal,(float)Math.floor(normal*safe/longest)));
+                setText(label);
+            }
+            super.onMeasure(ws,hs);
+        }
+        private int breakAt(String word){
+            switch(word){
+                case "Проницательность":return 7;
+                case "Расследование":return 8;
+                case "Запугивание":case "Выступление":case "Восприятие":return 6;
+                case "Скрытность":case "Атлетика":return 5;
+                case "Медицина":case "Ловкость":return 4;
+                case "Убеждение":case "Акробатика":case "Выживание":return 4;
+                case "животными":return 5;
+                case "История":case "Природа":case "Религия":return 3;
+                default:return 0;
+            }
+        }
+    }
+
+    private void renderCompactSkills(){
+        JSONObject sheet=current.optJSONObject("sheet"),abilities=effectiveAbilities();
+        JSONObject skills=sheet.optJSONObject("skills"),saves=sheet.optJSONObject("saves");
+        int prof=sheet.optInt("proficiency",2+(current.optInt("level",1)-1)/4);
+        LinearLayout columns=new LinearLayout(this),left=column(),right=column();
+        columns.setBaselineAligned(false);
+        columns.addView(left,new LinearLayout.LayoutParams(0,-2,1));
+        columns.addView(new Space(this),new LinearLayout.LayoutParams(dp(10),1));
+        columns.addView(right,new LinearLayout.LayoutParams(0,-2,1));
+        body.addView(columns);
+        String[] akeys={"str","int","cha","dex","con","wis"};
+        String[] anames={"Сила","Интеллект","Харизма","Ловкость","Телосложение","Мудрость"};
+        String[] keys={"acrobatics","animal handling","arcana","athletics","deception","history","insight","intimidation","investigation","medicine","nature","perception","performance","persuasion","religion","sleight of hand","stealth","survival"},labels={"Акробатика","Уход за животными","Тайная магия","Атлетика","Обман","История","Проницательность","Запугивание","Расследование","Медицина","Природа","Восприятие","Выступление","Убеждение","Религия","Ловкость рук","Скрытность","Выживание"},bases={"dex","wis","int","str","cha","int","wis","cha","int","wis","int","wis","cha","cha","int","dex","dex","wis"};
+        int skillHeight=dp(densityMode==0?34:densityMode==2?44:38);
+        int headerHeight=dp(densityMode==2?46:42);
+        for(int i=0;i<akeys.length;i++){
+            String key=akeys[i],name=anames[i];
+            LinearLayout column=i<3?left:right;
+            boolean present=abilities.has(key);
+            int score=abilities.optInt(key),base=present?abilityModifier(score):0;
+            int saveMult=effects().saves.contains(key)?1:proficiencyMultiplier(saves==null?null:saves.optJSONObject(key));
+            int saveBonus=base+prof*saveMult+protection();
+            LinearLayout header=new LinearLayout(this);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setBaselineAligned(false);
+            header.setBackground(shape(HEADER,7));
+            header.setPadding(dp(narrow()?4:6),0,dp(3),0);
+            LinearLayout labelGroup=new LinearLayout(this);
+            labelGroup.setGravity(Gravity.CENTER_VERTICAL);
+            labelGroup.setBaselineAligned(false);
+            header.addView(labelGroup,new LinearLayout.LayoutParams(0,headerHeight,1));
+            TextView title=text(name,15,TEXT,true);
+            title.setTypeface(displayFace);
+            title.setIncludeFontPadding(false);
+            title.setGravity(Gravity.CENTER_VERTICAL);
+            if(narrow()){
+                title.setText(name.replace("Тело","Тело\u00ad").replace("Интел","Интел\u00ad"));
+                title.setMaxLines(2);
+                title.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+                title.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);
+                title.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_DIP);
+            }else fitAction(title,15);
+            labelGroup.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+            TextView edit=editIcon("Изменить "+name,()->editAbility(name,key,keys,labels,bases));
+            edit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,16);
+            int pencilWidth=dp(narrow()?18:21);
+            labelGroup.addView(edit,new LinearLayout.LayoutParams(pencilWidth,-1));
+            labelGroup.setOnClickListener(v->edit.performClick());
+            labelGroup.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                int naturalWidth=(int)Math.ceil(title.getPaint().measureText(name))+dp(2);
+                edit.setTranslationX(-Math.max(0,r-l-pencilWidth-naturalWidth));
+            });
+            TextView scoreView=text(present?String.valueOf(score):"—",15,GOLD,true);
+            scoreView.setGravity(Gravity.CENTER);
+            fitAction(scoreView,16);
+            header.addView(scoreView,new LinearLayout.LayoutParams(dp(narrow()?23:25),-1));
+            int checkBonus=base+charm(key);
+            TextView check=rollNumber("проверку · "+name,present?signed(checkBonus):"—",()->{
+                if(present)sheetCheck(name,checkBonus,key,null,0,prof,false);
+            });
+            check.setBackground(shape(PRIMARY,6));
+            header.addView(check,new LinearLayout.LayoutParams(dp(narrow()?31:34),headerHeight-dp(6)));
+            column.addView(header);
+            space(column,3);
+            LinearLayout saveRow=new LinearLayout(this);
+            saveRow.setGravity(Gravity.CENTER_VERTICAL);
+            saveRow.setBaselineAligned(false);
+            saveRow.setBackground(shape(PANEL,6));
+            TextView caption=text("Спасбросок",11,MUTED,true);
+            caption.setPadding(dp(7),0,0,0);
+            caption.setGravity(Gravity.CENTER_VERTICAL);
+            fitAction(caption,11);
+            saveRow.addView(caption,new LinearLayout.LayoutParams(0,-1,1));
+            TextView save=rollNumber("спасбросок · "+name,present?signed(saveBonus):"—",()->{
+                if(present)sheetCheck("Спасбросок · "+name,saveBonus,key,null,saveMult,prof,true);
+            });
+            saveRow.addView(save,new LinearLayout.LayoutParams(dp(40),-1));
+            column.addView(saveRow,new LinearLayout.LayoutParams(-1,dp(densityMode==2?36:32)));
+            for(int j=0;j<keys.length;j++){
+                if(!key.equals(bases[j]))continue;
+                JSONObject entry=skills==null?null:skills.optJSONObject(keys[j]);
+                int mult=effectiveSkill(keys[j],entry);
+                int bonus=base+charm(key)+skillProficiency(prof,mult)+orderSkillBonus(sheet,keys[j]);
+                String skillName=labels[j],skillKey=keys[j];
+                LinearLayout skill=new LinearLayout(this);
+                skill.setGravity(Gravity.CENTER_VERTICAL);
+                skill.setBaselineAligned(false);
+                skill.addView(new ProficiencyMark(mult),new LinearLayout.LayoutParams(dp(24),skillHeight));
+                TextView skillLabel=new SkillLabel(skillName,mult>0);
+                skillLabel.setContentDescription(skillName+": "+(mult==0?"нет владения":mult==1?"владение":"мастерство"));
+
+                skillLabel.setPadding(dp(2),dp(4),0,dp(4));
+                skill.addView(skillLabel,new LinearLayout.LayoutParams(0,-2,1));
+                TextView bonusLabel=text(present?signed(bonus):"—",14,TEXT,true);
+                bonusLabel.setGravity(Gravity.CENTER);
+                bonusLabel.setSingleLine(true);
+                bonusLabel.setHorizontallyScrolling(false);
+                bonusLabel.setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_DIP);
+                skill.addView(bonusLabel,new LinearLayout.LayoutParams(dp(34),skillHeight));
+                bonusLabel.setContentDescription("Бросить "+skillName+", "+(present?signed(bonus):"характеристика не задана"));
+                bonusLabel.setOnClickListener(v->{if(present)sheetCheck(skillName,bonus,key,skillKey,mult,prof,false);});
+                column.addView(skill);
+            }
+            space(column,5);
+        }
+        space(body,8);
+        body.addView(text("Закрашенный круг — владение, двойной — мастерство. Нажмите на число для броска.",11,MUTED,false));
+    }
     private void renderAttackPage(){JSONObject sheet=current.optJSONObject("sheet");JSONArray weapons=sheet==null?null:sheet.optJSONArray("weapons");LinearLayout box=card(body);LinearLayout heading=new LinearLayout(this);heading.setGravity(Gravity.CENTER_VERTICAL);heading.addView(text("АТАКИ И ОРУЖИЕ",12,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));TextView addWeapon=editIcon("Добавить оружие",()->editWeapon(null,-1));addWeapon.setText("+");heading.addView(addWeapon,new LinearLayout.LayoutParams(dp(42),dp(42)));box.addView(heading);space(box,8);if(weapons==null||weapons.length()==0)box.addView(text("Оружие в листе не указано.",13,MUTED,false));else{LinearLayout header=new LinearLayout(this);for(String t:new String[]{"НАЗВАНИЕ","АТАКА","УРОН"}){TextView h=text(t,10,GOLD,true);h.setGravity(t.equals("НАЗВАНИЕ")?Gravity.LEFT|Gravity.CENTER_VERTICAL:Gravity.CENTER);header.addView(h,new LinearLayout.LayoutParams(0,dp(30),t.equals("НАЗВАНИЕ")?1.4f:1f));}header.addView(new View(this),new LinearLayout.LayoutParams(dp(38),dp(1)));box.addView(header);for(int i=0;i<weapons.length();i++){JSONObject w=weapons.optJSONObject(i);if(w==null)continue;final int weaponIndex=i;LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(5),0,dp(5));String weapon=wrappedValue(w,"name");if(weapon.isEmpty())weapon="Оружие";final String weaponName=weapon;DamageInfo info=damageInfo(w);String attack=attackValue(w);row.addView(text(weapon,13,TEXT,true),new LinearLayout.LayoutParams(0,-2,1.4f));TextView attackButton=button(attack,()->{try{attackRoll("Атака: "+weaponName,Integer.parseInt(attack.replace("+","")),panel->attackLines(panel,w));}catch(NumberFormatException e){showInfo("Бонус атаки",attack.equals("—")?"Укажите бонус атаки или выберите расчёт по справочнику.":attack);}},false);attackButton.setTextSize(12);LinearLayout attackCell=column();attackCell.addView(attackButton,new LinearLayout.LayoutParams(-1,dp(44)));if(!info.type.isEmpty())space(attackCell,18);row.addView(attackCell,new LinearLayout.LayoutParams(0,-2,1));LinearLayout damageCell=column();damageCell.setGravity(Gravity.CENTER);TextView damage=text(info.formula.isEmpty()?"—":info.formula,13,TEXT,true);damage.setGravity(Gravity.CENTER);damage.setSingleLine(true);damage.setHorizontallyScrolling(false);damage.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);damage.setBackground(shape(HEADER,6));damage.setContentDescription("Бросить урон "+weaponName+": "+info.formula);damage.setOnClickListener(v->showWeaponDamage(weaponName,info));damageCell.addView(damage,new LinearLayout.LayoutParams(-1,dp(44)));if(!info.type.isEmpty()){TextView type=text(info.type,10,MUTED,false);type.setGravity(Gravity.CENTER);type.setSingleLine(true);type.setHorizontallyScrolling(false);type.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);damageCell.addView(type,new LinearLayout.LayoutParams(-1,dp(18)));}LinearLayout.LayoutParams damageP=new LinearLayout.LayoutParams(0,-2,1);row.addView(damageCell,damageP);row.addView(editIcon("Изменить оружие "+weapon,()->editWeapon(w,weaponIndex)),new LinearLayout.LayoutParams(dp(38),dp(44)));box.addView(row);}}renderBarbarianMasteries();renderResources();renderCastingInfo();}
     private void renderBarbarianMasteries(){if(current==null||!"Варвар".equals(current.optString("class")))return;JSONObject sheet=current.optJSONObject("sheet");JSONArray values=sheet.optJSONArray("weaponMasteries");LinearLayout box=card(body);editableHeading(box,"ИСКУСНОЕ ВЛАДЕНИЕ ОРУЖИЕМ",this::editBarbarianMasteries);space(box,6);if(values==null||values.length()==0)box.addView(text("Не выбрано. Нажмите карандаш, чтобы указать типы оружия.",12,MUTED,false));else for(int i=0;i<values.length();i++){JSONObject item=values.optJSONObject(i);if(item!=null){box.addView(text(item.optString("name")+" · "+item.optString("mastery"),13,TEXT,false));space(box,4);}}box.addView(text("После Долгого отдыха выбор можно изменить.",11,MUTED,false));}
     private void editBarbarianMasteries(){JSONObject sheet=current.optJSONObject("sheet");int level=Math.max(1,Math.min(20,current.optInt("level",1))),count=BarbarianProgression.weaponMasteries(level);JSONArray options=barbarianMasteryWeapons(),previous=sheet.optJSONArray("weaponMasteries");String[] labels=masteryLabels(options);LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));Choice[] choices=new Choice[count];for(int i=0;i<count;i++){choices[i]=select(form,"Тип оружия "+(i+1),labels);JSONObject old=previous==null?null:previous.optJSONObject(i);if(old!=null)for(int j=0;j<options.length();j++)if(old.optString("name").equalsIgnoreCase(options.optJSONObject(j).optString("name"))){choices[i].selected=j+1;choices[i].refresh();break;}}Dialog dialog=panelDialog("Искусное владение",content);content.addView(button("Сохранить",()->{JSONArray chosen=chosenMasteries(choices,options);if(chosen==null){showInfo("Выберите оружие","Выберите разные типы оружия для всех ячеек.");return;}try{sheet.put("weaponMasteries",chosen);save();dialog.dismiss();redrawSheetKeepingScroll();}catch(JSONException ex){showInfo("Ошибка","Не удалось сохранить выбор.");}},true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);}
@@ -3417,7 +3635,7 @@ public class MainActivity extends Activity {
 
     private void guideHeading(LinearLayout parent,String title){
         TextView t=text(title.toUpperCase(new java.util.Locale("ru")),12,GOLD,true);
-        if(paper())t.setTypeface(bookFonts().folio);
+        t.setTypeface(bookTheme()?bookFonts().folio:displayFace);
         t.setPadding(0,dp(7),0,dp(8));
         parent.addView(t);
     }
@@ -3639,7 +3857,7 @@ public class MainActivity extends Activity {
             icon.setTint(GOLD);
             icon.setAlpha(active?255:205);
             fill=active?PRIMARY:PANEL;
-            face=paper()?bookFonts().labelBold:Typeface.DEFAULT_BOLD;
+            face=bookTheme()?bookFonts().labelBold:displayFace;
             setContentDescription(name+", "+english+", "+code+(active?", выбрано":""));
             setSelected(active);setFocusable(true);
             pressAnimation(this);
@@ -3737,7 +3955,7 @@ public class MainActivity extends Activity {
         int level=mine?current.optInt("level"):0;
         LinearLayout hero=card(body);
         TextView picker=text(entry.optString("name")+"   ▾",22,TEXT,true);
-        picker.setTypeface(paper()?bookFonts().title:Typeface.create("serif",Typeface.BOLD));
+        picker.setTypeface(displayFace);
         seal(hero,entry.optString("name"),PANEL,52,14,true);
         picker.setPadding(0,0,dp(54),0);
         fitLabel(picker,Math.max(dp(135),getResources().getDisplayMetrics().widthPixels-dp(128)));
@@ -5415,7 +5633,7 @@ public class MainActivity extends Activity {
             boolean title=line.startsWith("#");
             space(info,title?15:8);
             TextView entry=text("",title?17:14,title?GOLD:TEXT,title);
-            if(paper()&&title)entry.setTypeface(bookFonts().heading);
+            if(title)entry.setTypeface(bookTheme()?bookFonts().heading:displayFace);
             entry.setLineSpacing(dp(2),1f);
             entry.setText(title?line.substring(1):markdown(line));
             if(!title)linkTerms(entry);
@@ -5446,7 +5664,7 @@ public class MainActivity extends Activity {
     private void spellCatalog(){selectedTab=1;loadSpells();defaultClassFilter();start("Справочник  /  D&D 2024","Заклинания","Книга игрока 2024 · русский текст");((TextView)headingRow.getChildAt(0)).setTextSize(23);View headerGap=root.getChildAt(root.indexOfChild((View)body.getParent())-1);headerGap.getLayoutParams().height=dp(8); TabPair spellSwitch=new TabPair(0);spellSwitch.addTab(button("Мои заклинания",()->switchSpellList(true),mySpells));spellSwitch.addTab(button("Все заклинания",()->switchSpellList(false),!mySpells));root.addView(spellSwitch,root.indexOfChild((View)body.getParent()));if(!mySpells){multiFilter(body,"КЛАСС",classFilters,sequentialIds(classFilters.length),selectedClasses,()->{selectedSubclasses.removeIf(n->n==5?!selectedClasses.contains(3):!selectedClasses.contains(4));});if(selectedClasses.contains(3)||selectedClasses.contains(4)){java.util.ArrayList<String> names=new java.util.ArrayList<>();java.util.ArrayList<Integer> keys=new java.util.ArrayList<>();names.add("Все подклассы");keys.add(0);if(selectedClasses.contains(4))for(int i=1;i<paladinSubclasses.length;i++){names.add(paladinSubclasses[i]);keys.add(i);}if(selectedClasses.contains(3)){names.add("Круг луны");keys.add(5);}int[] ids=new int[keys.size()];for(int i=0;i<ids.length;i++)ids[i]=keys.get(i);multiFilter(body,"ПОДКЛАСС · СПЕЦИАЛЬНЫЕ ЗАКЛИНАНИЯ",names.toArray(new String[0]),ids,selectedSubclasses,()->{});body.addView(text("Другие подклассы пока не добавлены",12,MUTED,false));space(body,10);}else if(!selectedClasses.isEmpty()){body.addView(text("Заклинания подклассов этих классов пока не добавлены",12,MUTED,false));space(body,12);}multiFilter(body,"УРОВЕНЬ",levelFilters,sequentialIds(levelFilters.length),selectedLevels,()->{});multiFilter(body,"ШКОЛА",schoolFilters,sequentialIds(schoolFilters.length),selectedSchools,()->{});filterActions();}if(mySpells&&current!=null)slotButton();if(mySpells&&hasPactTome()){TextView tome=button("Книга теней · изменить выбор",this::editPactTome,false);tome.setTextSize(12);body.addView(tome,new LinearLayout.LayoutParams(-1,dp(42)));space(body,7);}space(body,14);spellResults=column();body.addView(spellResults);renderSpellResults();addSpellSearch();nav();overlaySpellChrome();}
     private void renderSpellResults(){spellResults.removeAllViews();visibleSpells.clear();spellDrawn=0;personalExtrasDrawn=false;lastSpellGroup=null;String query=spellQuery.toLowerCase(java.util.Locale.ROOT);for(int i=0;i<spellData.length();i++){JSONObject spell=spellData.optJSONObject(i);if(spell!=null&&(mySpells?hasCharacterSpell(spell.optString("name")):matchesSpell(spell))&&(query.isEmpty()||spell.optString("name").toLowerCase(java.util.Locale.ROOT).contains(query)))visibleSpells.add(spell);}visibleSpells.sort((a,b)->{int result=mySpells?compareSpell(a,b,1):(groupBy==0?0:compareSpell(a,b,groupBy));if(result==0)result=compareSpell(a,b,mySpells?0:sortBy);return result==0?compareSpell(a,b,0):result;});spellResults.addView(text("НАЙДЕНО: "+visibleSpells.size(),11,GOLD,true));space(spellResults,10);if(visibleSpells.isEmpty())spellResults.addView(text(mySpells?(current==null?"Выберите персонажа, чтобы увидеть его заклинания.":"Добавленных заклинаний пока нет."):"По этим фильтрам заклинаний не найдено.",14,MUTED,false));appendSpells();}
     private void appendPersonalExtras(){if(personalExtrasDrawn)return;personalExtrasDrawn=true;String query=spellQuery.toLowerCase(java.util.Locale.ROOT);if(mySpells&&current!=null){JSONArray personal=current.optJSONArray("spells");if(personal!=null)for(int i=0;i<personal.length();i++){JSONObject item=personal.optJSONObject(i);if(item==null)continue;String name=item.optString("catalogName",item.optString("title"));if(!item.optBoolean("unresolved")&&findSpell(name)!=null)continue;if(!query.isEmpty()&&!name.toLowerCase(java.util.Locale.ROOT).contains(query))continue;final int index=i;TextView unknown=button(name+"  ·  нет в справочнике",()->{if(item.optBoolean("unresolved"))resolveImportedSpell(item);else showItem(item,personal,index);},false);spellResults.addView(unknown);space(spellResults,7);}}}
-    private void appendSpells(){int end=Math.min(spellDrawn+20,visibleSpells.size());while(spellDrawn<end){JSONObject spell=visibleSpells.get(spellDrawn++);if(mySpells||groupBy>0){String group=(mySpells||groupBy==1)?(spell.optInt("level")==0?"Заговоры":spell.optInt("level")+" уровень"):schoolName(spell.optString("school"));if(!group.equals(lastSpellGroup)){spellResults.addView(text(group.toUpperCase(),12,GOLD,true));space(spellResults,8);lastSpellGroup=group;}}String name=spell.optString("name");int level=spell.optInt("level");JSONObject bookSpell=managedBookSpell(name);String bookLabel=bookSpell==null?"":("prepared".equals(bookSpell.optString("list"))?"  ·  Подготовлено":"  ·  В книге");String subtitle=(level==0?"Заговор":level+" уровень")+"  ·  "+schoolName(spell.optString("school"))+(effects().spells.containsKey(name)?"  ·  ✓ "+effects().spells.get(name):bookSpell!=null?bookLabel:hasCharacterSpell(name)?"  ·  ✓ Добавлено":"");android.text.SpannableString label=new android.text.SpannableString(name+"\n"+subtitle);label.setSpan(paper()?new BookFonts.FaceSpan(bookFonts().heading):new android.text.style.StyleSpan(Typeface.BOLD),0,name.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.ForegroundColorSpan(Seals.school(spell.optString("school"),paper(),MUTED)),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.RelativeSizeSpan(.75f),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);TextView c=text("",16,TEXT,false);c.setText(label);c.setPadding(dp(15),spacing(13),dp(70),spacing(13));c.setMinHeight(dp(70));c.setGravity(Gravity.CENTER_VERTICAL);
+    private void appendSpells(){int end=Math.min(spellDrawn+20,visibleSpells.size());while(spellDrawn<end){JSONObject spell=visibleSpells.get(spellDrawn++);if(mySpells||groupBy>0){String group=(mySpells||groupBy==1)?(spell.optInt("level")==0?"Заговоры":spell.optInt("level")+" уровень"):schoolName(spell.optString("school"));if(!group.equals(lastSpellGroup)){spellResults.addView(text(group.toUpperCase(),12,GOLD,true));space(spellResults,8);lastSpellGroup=group;}}String name=spell.optString("name");int level=spell.optInt("level");JSONObject bookSpell=managedBookSpell(name);String bookLabel=bookSpell==null?"":("prepared".equals(bookSpell.optString("list"))?"  ·  Подготовлено":"  ·  В книге");String subtitle=(level==0?"Заговор":level+" уровень")+"  ·  "+schoolName(spell.optString("school"))+(effects().spells.containsKey(name)?"  ·  ✓ "+effects().spells.get(name):bookSpell!=null?bookLabel:hasCharacterSpell(name)?"  ·  ✓ Добавлено":"");android.text.SpannableString label=new android.text.SpannableString(name+"\n"+subtitle);label.setSpan(new BookFonts.FaceSpan(bookTheme()?bookFonts().heading:displayFace),0,name.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.ForegroundColorSpan(Seals.school(spell.optString("school"),paper(),MUTED)),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);label.setSpan(new android.text.style.RelativeSizeSpan(.75f),name.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);TextView c=text("",16,TEXT,false);c.setText(label);c.setPadding(dp(15),spacing(13),dp(70),spacing(13));c.setMinHeight(dp(70));c.setGravity(Gravity.CENTER_VERTICAL);
         c.setLineSpacing(dp(4),1f);seal(c,spell.optString("school"),PANEL,46,12,false);LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.setMargins(0,0,0,dp(10));spellResults.addView(c,params);pressAnimation(c);c.setOnClickListener(v->spellDetail(spell));}if(mySpells&&spellDrawn>=visibleSpells.size())appendPersonalExtras();}
     private void addSpellSearch(){root.setFocusableInTouchMode(true);root.requestFocus();ScrollView scroll=(ScrollView)body.getParent();int index=root.indexOfChild(scroll);root.removeView(scroll);FrameLayout layer=new FrameLayout(this);LinearLayout content=column();TextView quick=button("☰  Фильтры",this::quickFilters,false);quick.setTextSize(13);quick.setPadding(dp(8),0,dp(8),0);quick.setContentDescription("Открыть фильтры");quick.setAlpha(0f);quick.setTranslationY(-dp(6));quick.setEnabled(false);content.addView(quick,new LinearLayout.LayoutParams(-1,dp(36)));content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));layer.addView(content,new FrameLayout.LayoutParams(-1,-1));final boolean[] shown={false};scroll.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(y+scroll.getHeight()>=body.getHeight()-dp(450)){if(selectedTab==4)appendMonsters();else appendSpells();}boolean shouldShow=(selectedTab==4?!favoritesOnly:!mySpells)&&y>=spellResults.getTop();if(shown[0]==shouldShow)return;shown[0]=shouldShow;quick.animate().cancel();quick.setEnabled(shouldShow);if(shouldShow)quick.setVisibility(View.VISIBLE);quick.animate().alpha(shouldShow?1f:0f).setDuration(180).withEndAction(()->{if(!shown[0])quick.setVisibility(View.INVISIBLE);}).start();});LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-1,dp(46),Gravity.BOTTOM);position.rightMargin=dp(25);layer.addView(bar,position);root.addView(layer,index,new LinearLayout.LayoutParams(-1,0,1));space(body,52);renderSearchBar(bar,false);}
     private void overlaySpellChrome(){ScrollView scroll=(ScrollView)body.getParent();LinearLayout oldContent=(LinearLayout)scroll.getParent();FrameLayout layer=(FrameLayout)oldContent.getParent();View quick=oldContent.getChildAt(0);LinearLayout header=column();while(root.indexOfChild(layer)>0){View child=root.getChildAt(0);root.removeViewAt(0);header.addView(child);}root.removeView(layer);root.removeView(navigation);oldContent.removeView(quick);oldContent.removeView(scroll);layer.removeView(oldContent);layer.addView(scroll,0,new FrameLayout.LayoutParams(-1,-1));quick.setVisibility(View.INVISIBLE);header.setPadding(0,0,0,dp(10));header.setBackgroundColor((BG&0x00ffffff)|(paper()?0xe3000000:0xe0000000));header.setClickable(true);navigation.setBackgroundColor((BG&0x00ffffff)|(paper()?0xd8000000:0xbf000000));navigation.setClickable(true);FrameLayout screen=new FrameLayout(this);FrameLayout.LayoutParams overlayParams=new FrameLayout.LayoutParams(-1,-1);
