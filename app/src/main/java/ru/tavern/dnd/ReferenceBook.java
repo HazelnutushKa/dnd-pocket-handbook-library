@@ -26,6 +26,11 @@ final class ReferenceBook {
         }
     }
     final List<Entry> index=new ArrayList<>();
+    final Map<String,List<Entry>> byName=new HashMap<>();
+    private static final Pattern CONTEXT=Pattern.compile("(?i).*(?:заклинани[а-яё]+|черты?|умени[а-яё]+|способност[а-яё]+|предмет|действи[а-яё]+|заговор) +$");
+    boolean explicitContext(CharSequence text,int start){
+        return CONTEXT.matcher(text.subSequence(Math.max(0,start-24),start)).find();
+    }
     void add(String section,JSONArray list){
         if(list==null)return;
         for(int i=0;i<list.length();i++){
@@ -37,7 +42,11 @@ final class ReferenceBook {
             if(row.has("cr"))label+=" · "+row.optString("type")+" · КО "+row.optString("cr");
             if(row.has("metaRu"))label+=" · "+row.optString("metaRu");
             if(row.has("rarity"))label+=" · "+RARITIES[row.optInt("rarity")];
-            if(!row.has("rules")&&!section.equals("Черты"))index.add(new Entry(label,row));
+            if(!row.has("rules")&&!section.equals("Черты")){
+                Entry entry=new Entry(label,row);
+                index.add(entry);
+                if(!entry.name.isEmpty())byName.computeIfAbsent(key(entry.name),k->new ArrayList<>()).add(entry);
+            }
             add("Правила · "+name,row.optJSONArray("rules"));
             add(section+" · "+name,row.optJSONArray("features"));
             add("Подкласс · "+name,row.optJSONArray("subs"));
