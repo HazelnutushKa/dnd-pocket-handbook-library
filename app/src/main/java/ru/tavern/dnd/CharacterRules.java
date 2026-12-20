@@ -18,4 +18,20 @@ public final class CharacterRules {
     public static int startingHitPoints(int hitDie,int constitution,boolean tough){if(hitDie<4||hitDie>12)throw new IllegalArgumentException("hit die");return Math.max(1,hitDie+modifier(constitution))+(tough?2:0);}
     public static int levelHitPoints(int hitDie,int roll,int constitution,boolean tough){if(hitDie<4||hitDie>12||roll<1||roll>hitDie)throw new IllegalArgumentException("hit die");return Math.max(1,roll+modifier(constitution))+(tough?2:0);}
     public static int fixedHitDieIncrease(int hitDie){if(hitDie<4||hitDie>12||hitDie%2!=0)throw new IllegalArgumentException("hit die");return hitDie/2+1;}
+
+    /** Index 1 is the full first die. Zero entries use the fixed class value. */
+    static int hitPoints(int die,int level,int constitution,int[] rolls){
+        proficiency(level);
+        int hp=startingHitPoints(die,constitution,false);
+        for(int i=2;i<=level;i++){
+            int rolled=rolls!=null&&i<rolls.length?rolls[i]:0;
+            hp+=levelHitPoints(die,rolled==0?fixedHitDieIncrease(die):rolled,constitution,false);
+        }
+        return hp;
+    }
+
+    static int preserveDamage(int oldMax,int current,int newMax){
+        if(current<=0)return 0;
+        return Math.max(0,newMax-Math.max(0,oldMax-current));
+    }
 }

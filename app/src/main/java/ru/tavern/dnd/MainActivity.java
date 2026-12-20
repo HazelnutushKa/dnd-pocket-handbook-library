@@ -1328,20 +1328,152 @@ public class MainActivity extends Activity {
     private JSONArray barbarianMasteryWeapons(){JSONArray result=new JSONArray();JSONArray items=equipmentData==null?readAsset("equipment.json"):equipmentData;for(int i=0;i<items.length();i++){JSONObject item=items.optJSONObject(i);if(item!=null&&item.has("damage")&&!item.optString("mastery").isEmpty()&&!"—".equals(item.optString("mastery"))&&(item.optString("category").startsWith("Простое")||item.optString("category").startsWith("Воинское")))result.put(item);}return result;}
     private String[] masteryLabels(JSONArray options){String[] labels=new String[options.length()+1];labels[0]="Выберите оружие";for(int i=0;i<options.length();i++){JSONObject w=options.optJSONObject(i);labels[i+1]=w.optString("name")+" · "+w.optString("mastery");}return labels;}
     private JSONArray chosenMasteries(Choice[] choices,JSONArray options){JSONArray chosen=new JSONArray();java.util.HashSet<String> names=new java.util.HashSet<>();for(Choice choice:choices){if(choice.selected==0)return null;JSONObject source=options.optJSONObject(choice.selected-1);if(source==null||!names.add(source.optString("name").toLowerCase(java.util.Locale.ROOT)))return null;JSONObject entry=new JSONObject();try{entry.put("name",source.optString("name"));entry.put("mastery",source.optString("mastery"));}catch(JSONException ex){return null;}chosen.put(entry);}return chosen;}
+    private static final String[] SKILL_USES={
+        "Удержаться на ногах на скользком настиле, пройти по канату или выполнить акробатический трюк.",
+        "Успокоить испуганного скакуна, понять намерения зверя или управлять животным в опасной ситуации.",
+        "Вспомнить сведения о заклинаниях, магических предметах, символах и других планах существования.",
+        "Забраться на отвесную стену, переплыть бурную реку или преодолеть препятствие в прыжке.",
+        "Убедительно солгать, скрыть намерения или выдать себя за другого.",
+        "Вспомнить события прошлого, легенды, обычаи и историю королевств.",
+        "Распознать ложь и понять мотивы собеседника по его поведению и речи.",
+        "Добиться уступки с помощью угроз или демонстрации силы.",
+        "Сопоставить улики, понять устройство ловушки или выяснить, как открывается тайная дверь.",
+        "Определить причину ранения, распознать болезнь или стабилизировать умирающего.",
+        "Узнать растение или животное, вспомнить свойства местности и особенности погоды.",
+        "Услышать тихие шаги, заметить засаду или разглядеть скрытую деталь.",
+        "Увлечь зрителей песней, танцем, актёрской игрой или рассказом.",
+        "Договориться о помощи, убедить стражника или разрешить спор с помощью аргументов.",
+        "Распознать священный символ, вспомнить обряды, догматы и предания о божествах.",
+        "Незаметно спрятать предмет в ладони, подменить вещь или обчистить карман.",
+        "Прокрасться мимо охраны, спрятаться от противника или незаметно следовать за целью.",
+        "Идти по следам, найти пищу, сориентироваться в лесу или предвидеть природную опасность."
+    };
+    private static final int[] SKILL_STAT={1,4,3,0,5,3,4,5,3,4,3,4,5,5,3,1,1,4};
+
+    private final class ScorePicker {
+        final Choice method,distribution,first,second;
+        final int[][] sets={{15,14,13,12,10,8},{8,8,8,8,8,8},{10,10,10,10,10,10}};
+        final int[] bonus=new int[6],indices=new int[3];
+        final TextView[] values=new TextView[6],minus=new TextView[6],plus=new TextView[6],titles=new TextView[6];
+        final TextView hint,summary,roll,reset;
+        final int die,level,additional;
+        final LinearLayout pair;
+        Runnable changed=()->{};
+        int[] scores(){return sets[method.selected];}
+        CharacterCreationDraft.AbilityMethod kind(){return CharacterCreationDraft.AbilityMethod.values()[method.selected];}
+        boolean valid(){return CharacterCreationDraft.validAbilities(kind(),scores());}
+        int total(int i){return scores()[i]+bonus[i];}
+        ScorePicker(LinearLayout view,JSONObject draft,JSONObject cls,JSONObject background,String[] keys,String[] names)throws JSONException{
+            die=cls.getInt("hitDie");level=draft.getInt("level");
+            sets[0]=CharacterCreationDraft.standardFor(cls.optString("id"));
+            additional=level*(("Крепкий".equals(background.optString("feat"))?2:0)+("Дварф".equals(draft.optString("species"))?1:0)
+                +(level>=3&&"Драконье чародейство".equals(draft.optString("subclass"))?1:0));
+            for(int i=0;i<3;i++)indices[i]=java.util.Arrays.asList(CREATION_ABILITY_KEYS).indexOf(keys[i]);
+            method=select(view,"Способ распределения",new String[]{"Стандартный набор","Покупка за 27 очков","Броски или ручной ввод"});
+            hint=text("",13,GOLD,true);view.addView(hint);space(view,6);
+            roll=button("Бросить 4к6 для каждой характеристики",()->{
+                java.util.Random rng=new java.util.Random();
+                for(int i=0;i<6;i++){
+                    int sum=0,min=6;
+                    for(int j=0;j<4;j++){int n=1+rng.nextInt(6);sum+=n;min=Math.min(n,min);}
+                    sets[2][i]=sum-min;
+                }
+                paint();
+            },false);view.addView(roll);
+            for(int i=0;i<6;i++){
+                final int pos=i;
+                LinearLayout row=new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);
+                titles[i]=text("",13,TEXT,true);
+                row.addView(titles[i],new LinearLayout.LayoutParams(0,-2,1));
+                minus[i]=button("−",()->step(pos,-1),false);
+                plus[i]=button("+",()->step(pos,1),false);
+                values[i]=button("",()->pick(pos),false);
+                for(TextView b:new TextView[]{minus[i],values[i],plus[i]}){
+                    b.setGravity(Gravity.CENTER);b.setPadding(dp(2),0,dp(2),0);
+                    LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(b==values[i]?58:40),dp(44));
+                    p.leftMargin=dp(3);row.addView(b,p);
+                }
+                view.addView(row);space(view,5);
+            }
+            reset=button("По рекомендации класса",()->{
+                sets[method.selected]=CharacterCreationDraft.standardFor(cls.optString("id"));paint();
+            },false);view.addView(reset);
+            space(view,10);view.addView(text("ПРЕДЫСТОРИЯ · "+draft.optString("background"),12,GOLD,true));space(view,6);
+            distribution=select(view,"Бонусы",new String[]{"+2 и +1","+1 к каждой из трёх"});
+            pair=column();view.addView(pair);
+            first=select(pair,"Прибавить 2",names);second=select(pair,"Прибавить 1",names);
+            second.selected=1;second.refresh();
+            summary=text("",14,GOLD,true);view.addView(summary);
+            first.onChange(n->resolve(first,second));second.onChange(n->resolve(second,first));
+            distribution.onChange(n->paint());method.onChange(n->paint());
+        }
+        void resolve(Choice edited,Choice other){
+            if(edited.selected==other.selected){
+                int previous=bonus[indices[0]]==(edited==first?2:1)?0:bonus[indices[1]]==(edited==first?2:1)?1:2;
+                other.selected=previous;other.refresh();
+            }
+            paint();
+        }
+        boolean can(int pos,int delta){
+            return CharacterCreationDraft.adjust(scores().clone(),pos,delta,kind());
+        }
+        void step(int pos,int delta){
+            if(CharacterCreationDraft.adjust(scores(),pos,delta,kind()))paint();
+        }
+        void pick(int pos){
+            LinearLayout content=column(),rows=column();
+            ScrollView scroll=new ScrollView(MainActivity.this);scroll.addView(rows);
+            content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.min(dp(330),getResources().getDisplayMetrics().heightPixels/2)));
+            Dialog dialog=panelDialog(CREATION_ABILITY_NAMES[pos],content);
+            int min=method.selected==0?0:method.selected==1?8:3,max=method.selected==0?5:method.selected==1?15:18;
+            for(int i=min;i<=max;i++){
+                final int n=i;
+                boolean swap=method.selected==0;
+                int[] copy=scores().clone();copy[pos]=n;
+                if(method.selected==1&&CharacterRules.pointBuyCost(copy)>27)continue;
+                String label=swap?scores()[n]+"  ·  "+CREATION_ABILITY_NAMES[n]:String.valueOf(n);
+                rows.addView(button(label,()->{
+                    if(swap)CharacterCreationDraft.swap(scores(),pos,n);else scores()[pos]=n;
+                    dialog.dismiss();paint();
+                },swap?n==pos:n==scores()[pos]));space(rows,4);
+            }
+            space(content,7);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);
+        }
+        void paint(){
+            java.util.Arrays.fill(bonus,0);
+            if(distribution.selected==0){bonus[indices[first.selected]]=2;bonus[indices[second.selected]]=1;}
+            else for(int i:indices)bonus[i]=1;
+            pair.setVisibility(distribution.selected==0?View.VISIBLE:View.GONE);
+            boolean standard=method.selected==0;
+            hint.setText(standard?"Нажмите на число, чтобы поменять две характеристики местами.":method.selected==1?
+                "Осталось очков: "+(27-CharacterRules.pointBuyCost(scores()))+" из 27 · значения от 8 до 15. Повышение до 14 и 15 стоит по 2 очка.":
+                "Значения от 3 до 18. При броске отбрасывается наименьшая кость.");
+            roll.setVisibility(method.selected==2?View.VISIBLE:View.GONE);
+            reset.setVisibility(method.selected==2?View.GONE:View.VISIBLE);
+            for(int i=0;i<6;i++){
+                titles[i].setText(CREATION_ABILITY_NAMES[i]+"\n"+total(i)+"  ("+signed(abilityModifier(total(i)))+")"+(bonus[i]>0?"  ·  +"+bonus[i]:""));
+                values[i].setText(scores()[i]+(standard?"  ⇄":""));
+                for(TextView b:new TextView[]{minus[i],plus[i]}){
+                    b.setVisibility(standard?View.GONE:View.VISIBLE);
+                    b.setEnabled(can(i,b==minus[i]?-1:1));b.setAlpha(b.isEnabled()?1f:.3f);
+                }
+            }
+            summary.setText("Хиты · "+(CharacterRules.hitPoints(die,level,total(2),null)+additional)+"   /   Кость хитов · к"+die);
+            changed.run();
+        }
+    }
+
     private void creationAbilities(JSONObject draft,JSONObject cls,JSONObject background,JSONObject speciesEntry,JSONArray startingRules,JSONArray originRules,java.util.List<JSONObject> startingSpells,JSONArray invocations,java.util.List<JSONObject> tomeCantrips,java.util.List<JSONObject> tomeRituals){
         JSONObject classEntry=StartingFeatures.find(startingRules,draft.optString("class"));
         if(classEntry==null||speciesEntry==null||cls==null||background==null){showInfo("Ошибка данных","Не удалось загрузить правила класса или предыстории. Персонаж не сохранён.");return;}
         guideClasses=startingRules;
         LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.max(dp(160),Math.min(dp(490),getResources().getDisplayMetrics().heightPixels-dp(250)))));
-        form.addView(text("Выберите способ и распределите значения до бонусов предыстории.",13,MUTED,false));space(form,9);
-        Choice method=select(form,"Способ определения",new String[]{"Стандартный набор","Покупка за 27 очков","Броски или ручной ввод"});
-        int[] initial={15,14,13,12,10,8};EditText[] scores=new EditText[6];
-        for(int i=0;i<6;i++){LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.addView(text(CREATION_ABILITY_NAMES[i],13,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));EditText input=editorInput(String.valueOf(initial[i]),false);scores[i]=input;row.addView(numberStepper(input,3,18),new LinearLayout.LayoutParams(dp(160),dp(44)));form.addView(row);space(form,5);}
-        TextView hint=text("Набор: 15, 14, 13, 12, 10, 8 — используйте каждое значение один раз.",12,MUTED,false);form.addView(hint);space(form,10);
-        method.onChange(n->hint.setText(n==0?"Набор: 15, 14, 13, 12, 10, 8 — используйте каждое значение один раз.":n==1?"Значения от 8 до 15. Можно потратить не более 27 очков.":"Введите результаты бросков от 3 до 18."));
+        LinearLayout scoresPage=column(),skillsPage=column();
         String[] bonusKeys=jsonStrings(background.optJSONArray("abilities"));if(bonusKeys.length!=3){showInfo("Ошибка данных","Не удалось загрузить бонусы предыстории. Персонаж не сохранён.");return;}String[] bonusNames=new String[bonusKeys.length];for(int i=0;i<bonusKeys.length;i++){bonusNames[i]=bonusKeys[i];for(int j=0;j<CREATION_ABILITY_KEYS.length;j++)if(CREATION_ABILITY_KEYS[j].equals(bonusKeys[i]))bonusNames[i]=CREATION_ABILITY_NAMES[j];}
-        form.addView(text("БОНУСЫ ПРЕДЫСТОРИИ",11,GOLD,true));space(form,5);form.addView(text("Распределите +2 и +1 между разными характеристиками или дайте +1 каждой из трёх.",12,MUTED,false));space(form,8);
-        Choice distribution=select(form,"Распределение",new String[]{"+2 и +1","+1, +1 и +1"});Choice first=select(form,"Характеристика для +2",bonusNames);Choice second=select(form,"Характеристика для +1",bonusNames);if(bonusNames.length>1){second.selected=1;second.refresh();}distribution.onChange(n->{first.view.setEnabled(n==0);second.view.setEnabled(n==0);first.view.setAlpha(n==0?1f:.5f);second.view.setAlpha(n==0?1f:.5f);});
+        ScorePicker picker;
+        try{picker=new ScorePicker(scoresPage,draft,cls,background,bonusKeys,bonusNames);}
+        catch(JSONException error){showInfo("Ошибка","Не удалось загрузить характеристики.");return;}
         GuideEffects folkSkills=new GuideEffects(1);
         JSONArray folkTraits=speciesEntry.optJSONArray("features");
         Choice heritage;
@@ -1349,23 +1481,54 @@ public class MainActivity extends Activity {
             String[] options=new String[folkTraits.length()+1];
             options[0]="Выберите вариант";
             for(int i=0;i<folkTraits.length();i++)options[i+1]=folkTraits.optJSONObject(i).optString("title");
-            heritage=select(form,"Происхождение · "+speciesEntry.optString("name"),options);
+            heritage=select(skillsPage,"Происхождение · "+speciesEntry.optString("name"),options);
             TextView detail=text("",13,MUTED,false);
-            form.addView(detail);space(form,8);
+            skillsPage.addView(detail);space(skillsPage,8);
             heritage.onChange(which->detail.setText(which==0?"":folkTraits.optJSONObject(which-1).optString("description")));
         }else heritage=null;
         for(int i=0;folkTraits!=null&&i<folkTraits.length();i++)
             folkSkills.apply(folkTraits.optJSONObject(i).optString("title"),java.util.Collections.emptyList());
-        java.util.List<String> skillLabels=new java.util.ArrayList<>();
-        for(String skill:CREATION_SKILL_KEYS)if(folkSkills.skills.containsKey(skill))skillLabels.add(creationSkillName(skill));
         String[] backgroundSkills=jsonStrings(background.optJSONArray("skills"));String[] classSkills=jsonStrings(cls.optJSONArray("skills"));java.util.ArrayList<String> available=new java.util.ArrayList<>();for(String skill:classSkills){
             if(java.util.Arrays.asList(backgroundSkills).contains(skill))continue;
             if(folkSkills.skills.containsKey(skill))continue;
             available.add(skill);
         }
         int count=cls.optInt("skillChoiceCount");if(bonusKeys.length!=3||count<0||available.size()<count){showInfo("Ошибка данных","Не удалось загрузить доступные навыки. Персонаж не сохранён.");return;}
-        String[] skillOptions=new String[available.size()+1];skillOptions[0]="Выберите навык";for(int i=0;i<available.size();i++)skillOptions[i+1]=creationSkillName(available.get(i));
-        form.addView(text("НАВЫКИ КЛАССА",11,GOLD,true));space(form,5);StringBuilder auto=new StringBuilder();for(String key:backgroundSkills){if(auto.length()>0)auto.append(", ");auto.append(creationSkillName(key));}form.addView(text("От предыстории: "+auto+"."+(skillLabels.isEmpty()?"":"\nОт расы: "+String.join(", ",skillLabels)+".")+" Выберите ещё "+count+".",12,MUTED,false));space(form,8);Choice[] skillChoices=new Choice[count];for(int i=0;i<count;i++)skillChoices[i]=select(form,"Навык "+(i+1),skillOptions);
+        java.util.LinkedHashSet<String> selectedSkills=new java.util.LinkedHashSet<>();
+        skillsPage.addView(text("Нажмите на навык, чтобы выбрать его. Значок ⓘ открывает описание. Владения от предыстории и расы уже учтены.",13,MUTED,false));
+        space(skillsPage,8);
+        java.util.List<Runnable> paints=new java.util.ArrayList<>();
+        Runnable skillPaint=()->{for(Runnable update:paints)update.run();};
+        for(int pass=0;pass<2;pass++){
+            if(pass==1){space(skillsPage,8);skillsPage.addView(text("УЖЕ ПОЛУЧЕНЫ",12,GOLD,true));space(skillsPage,6);}
+            for(int i=0;i<CREATION_SKILL_KEYS.length;i++){
+                final int at=i;
+                String key=CREATION_SKILL_KEYS[i],label=CREATION_SKILL_NAMES[i];
+                boolean fromRace=folkSkills.skills.containsKey(key),automatic=fromRace||java.util.Arrays.asList(backgroundSkills).contains(key);
+                if(pass==0?!available.contains(key):!automatic)continue;
+                LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setBaselineAligned(false);
+                TextView tile=button(label,()->{
+                    if(!selectedSkills.remove(key)&&selectedSkills.size()<count)selectedSkills.add(key);
+                    skillPaint.run();
+                },false);
+                tile.setGravity(Gravity.CENTER_VERTICAL);tile.setSingleLine(false);
+                row.addView(tile,new LinearLayout.LayoutParams(0,-2,1));
+                TextView info=button("ⓘ",()->showInfo(label,CREATION_ABILITY_NAMES[SKILL_STAT[at]]+"\n\n"+SKILL_USES[at]),false);
+                info.setPadding(0,0,0,0);info.setGravity(Gravity.CENTER);info.setTextSize(19);
+                info.setContentDescription("Описание навыка "+label);
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(44),dp(44));p.leftMargin=dp(5);row.addView(info,p);
+                if(automatic)tile.setOnClickListener(v->info.performClick());
+                paints.add(()->{
+                    boolean on=automatic||selectedSkills.contains(key);
+                    int value=abilityModifier(picker.total(SKILL_STAT[at]))+(on?CharacterRules.proficiency(draft.optInt("level",1)):0);
+                    tile.setText((on?"✓  ":"")+label+"  "+signed(value)+(automatic?"\n"+(fromRace?"Раса":"Предыстория"):""));
+                    tile.setBackground(shape(on?PRIMARY:HEADER,7));
+                    tile.setEnabled(on||selectedSkills.size()<count);
+                    tile.setAlpha(tile.isEnabled()?1f:.5f);
+                });
+                skillsPage.addView(row);space(skillsPage,5);
+            }
+        }
         final JSONArray masteryWeapons;final Choice[] startingMasteries;
         if("Варвар".equals(draft.optString("class"))&&draft.optInt("level",1)==1){masteryWeapons=barbarianMasteryWeapons();if(masteryWeapons.length()<2){showInfo("Ошибка данных","Не удалось загрузить список оружия для искусности.");return;}form.addView(text("ИСКУСНОЕ ВЛАДЕНИЕ ОРУЖИЕМ",11,GOLD,true));form.addView(text("Выберите два разных типа оружия. Вы сможете изменить их после Долгого отдыха.",12,MUTED,false));space(form,6);startingMasteries=new Choice[]{select(form,"Первый тип оружия",masteryLabels(masteryWeapons)),select(form,"Второй тип оружия",masteryLabels(masteryWeapons))};}else{masteryWeapons=null;startingMasteries=null;}
         final java.util.LinkedHashSet<String> chosenCantrips=new java.util.LinkedHashSet<>(),chosenBook=new java.util.LinkedHashSet<>(),chosenPrepared=new java.util.LinkedHashSet<>();
@@ -1383,16 +1546,53 @@ public class MainActivity extends Activity {
         if(isWarlock){form.addView(tomeGroup);tomeGroup.addView(text("КНИГА ТЕНЕЙ",11,GOLD,true));space(tomeGroup,5);tomeGroup.addView(text("Выберите три дополнительных заговора и два ритуала 1-го уровня из списков любых классов. Они не должны дублировать подготовленные заклинания.",12,MUTED,false));space(tomeGroup,7);refreshTomeLabels[0]=creationSpellPicker(tomeGroup,"Заговоры книги теней",tomeCantrips,()->3,selectedTomeCantrips,allowedTomeCantrips,null);refreshTomeLabels[1]=creationSpellPicker(tomeGroup,"Ритуалы книги теней",tomeRituals,()->2,selectedTomeRituals,allowedTomeRituals,null);updateTomeOptions.run();invocationChoice.onChange(n->{boolean tome=n>0&&WarlockInvocationRules.TOME.equals(invocationChoice.getSelectedItem());tomeGroup.setVisibility(tome?View.VISIBLE:View.GONE);if(!tome){selectedTomeCantrips.clear();selectedTomeRituals.clear();refreshTomeLabels[0].run();refreshTomeLabels[1].run();}invocationNote.setText(n==0?"Выберите одно воззвание; его описание появится здесь.":invocations.optJSONObject(n-1).optString("description"));});}
         BackgroundEquipment pack,goldOnly;try{pack=BackgroundEquipment.fromBook(background.optString("equipment"),false);goldOnly=BackgroundEquipment.fromBook(background.optString("equipment"),true);}catch(IllegalArgumentException ex){showInfo("Ошибка данных","Не удалось загрузить снаряжение предыстории. Персонаж не сохранён.");return;}
         form.addView(text("СНАРЯЖЕНИЕ ПРЕДЫСТОРИИ",11,GOLD,true));space(form,5);Choice equipmentChoice=select(form,"Выберите вариант",new String[]{"Выберите вариант","А — набор и "+pack.gold+" ЗМ","Б — "+goldOnly.gold+" ЗМ"});TextView equipmentDetails=text("Выберите набор предметов или золото.",12,MUTED,false);form.addView(equipmentDetails);space(form,8);equipmentChoice.onChange(n->equipmentDetails.setText(n==1?pack.items+"\nЗолото: "+pack.gold+" ЗМ":n==2?"Золото: "+goldOnly.gold+" ЗМ":"Выберите набор предметов или золото."));
-        form.addView(text("Умения класса, подкласса и расы появятся в листе. В разделе «Умения» откройте карточки с пометкой «Выбрать». Для уровня выше первого хиты тоже укажите вручную.",12,MUTED,false));space(form,8);
-        Dialog dialog=panelDialog("Характеристики и навыки",content);space(content,10);content.addView(button("Создать персонажа",()->{
+        form.addView(text("Умения класса, подкласса и расы появятся в листе. В разделе «Умения» откройте карточки с пометкой «Выбрать». Хиты рассчитываются автоматически.",12,MUTED,false));space(form,8);
+        TextView recap=text("",13,GOLD,true);
+        recap.setPadding(0,0,0,dp(9));form.addView(recap,0);
+        scroll.removeView(form);
+        Dialog dialog=panelDialog("Создание персонажа",content);
+        TextView progress=text("",13,GOLD,true),next=button("",()->{},true),back=button("Назад",()->{},false);
+        content.addView(progress,0);space(content,8);
+        LinearLayout actions=new LinearLayout(this);actions.setBaselineAligned(false);
+        actions.addView(back,new LinearLayout.LayoutParams(0,-2,1));LinearLayout.LayoutParams action=new LinearLayout.LayoutParams(0,-2,2);action.leftMargin=dp(6);
+        actions.addView(next,action);content.addView(actions);
+        LinearLayout[] pages={scoresPage,skillsPage,form};
+        int[] page={0};
+        String[] headings={"Характеристики","Навыки","Подготовка"};
+        Runnable status=()->{
+            boolean ok=page[0]==0?picker.valid():page[0]!=1||selectedSkills.size()==count&&(heritage==null||heritage.selected>0);
+            progress.setText((page[0]+1)+" / 3  ·  "+headings[page[0]]+(page[0]==1?"  ·  "+selectedSkills.size()+" из "+count:"")+
+                (page[0]==0&&picker.method.selected==1?"  ·  "+CharacterRules.pointBuyCost(picker.scores())+" / 27":""));
+            next.setEnabled(ok);next.setAlpha(ok?1f:.5f);
+        };
+        paints.add(status);picker.changed=status;
+        if(heritage!=null){
+            java.util.function.IntConsumer previous=heritage.listener;
+            heritage.onChange(i->{previous.accept(i);status.run();});
+        }
+        Runnable display=()->{
+            scroll.removeAllViews();scroll.addView(pages[page[0]]);
+            if(page[0]==1)skillPaint.run();
+            if(page[0]==2){
+                StringBuilder details=new StringBuilder(picker.summary.getText());
+                String[] names={"СИЛ","ЛОВ","ТЕЛ","ИНТ","МДР","ХАР"};
+                for(int i=0;i<6;i++)details.append(i%3==0?"\n":"    ").append(names[i]).append(" ").append(picker.total(i));
+                recap.setText(details);
+            }
+            next.setText(page[0]==2?"Создать героя":"Далее");
+            status.run();scroll.post(()->scroll.scrollTo(0,0));
+        };
+        display.run();
+        back.setOnClickListener(v->{if(page[0]==0)dialog.dismiss();else{page[0]--;display.run();}});
+        next.setOnClickListener(v->{
+            if(page[0]<2){page[0]++;display.run();return;}
             try{
-                int[] base=new int[6],bonus=new int[6];for(int i=0;i<6;i++)base[i]=Integer.parseInt(scores[i].getText().toString().trim());
-                CharacterCreationDraft.AbilityMethod kind=CharacterCreationDraft.AbilityMethod.values()[method.selected];if(!CharacterCreationDraft.validAbilities(kind,base)){showInfo("Проверьте характеристики","Значения не соответствуют выбранному способу. Для покупки используйте от 8 до 15 и не более 27 очков.");return;}
+                int[] base=picker.scores(),bonus=picker.bonus;
+                if(!picker.valid()){page[0]=0;display.run();return;}
                 boolean[] eligible=new boolean[6];for(String key:bonusKeys)for(int i=0;i<6;i++)if(CREATION_ABILITY_KEYS[i].equals(key))eligible[i]=true;
-                if(distribution.selected==0){if(first.selected==second.selected){showInfo("Проверьте бонусы","Выберите разные характеристики для +2 и +1.");return;}for(int i=0;i<6;i++){if(CREATION_ABILITY_KEYS[i].equals(bonusKeys[first.selected]))bonus[i]=2;if(CREATION_ABILITY_KEYS[i].equals(bonusKeys[second.selected]))bonus[i]=1;}}else for(int i=0;i<6;i++)if(eligible[i])bonus[i]=1;
                 if(!CharacterRules.validBackgroundBonus(base,bonus,eligible)){showInfo("Проверьте бонусы","Распределите бонусы предыстории между разрешёнными характеристиками.");return;}
                 if(heritage!=null&&heritage.selected==0){showInfo("Происхождение","Выберите вариант происхождения для своего народа.");return;}
-                String[] chosen=new String[count];for(int i=0;i<count;i++){int index=skillChoices[i].selected;if(index==0){showInfo("Выберите навыки","Укажите все навыки класса.");return;}chosen[i]=available.get(index-1);}
+                String[] chosen=selectedSkills.toArray(new String[0]);
                 if(!CharacterCreationDraft.validSkillChoices(chosen,count,classSkills,backgroundSkills)){showInfo("Проверьте навыки","Выберите разные навыки, которыми персонаж ещё не владеет благодаря предыстории.");return;}
                 final JSONArray startingMasterySelection;if(startingMasteries!=null){startingMasterySelection=chosenMasteries(startingMasteries,masteryWeapons);if(startingMasterySelection==null){showInfo("Выберите оружие","Выберите два разных типа оружия для искусного владения.");return;}}else startingMasterySelection=null;
                 if(isWarlock&&(invocationChoice.selected==0||!WarlockInvocationRules.validStartingChoice(String.valueOf(invocationChoice.getSelectedItem()),chosenCantrips,chosenPrepared,selectedTomeCantrips,selectedTomeRituals))){showInfo("Выберите воззвание","Выберите воззвание. Для Договора гримуара также выберите три дополнительных заговора и два ритуала без повторений.");return;}
@@ -1414,7 +1614,7 @@ public class MainActivity extends Activity {
                     if(!classTool.equalsIgnoreCase(tool))notes.put("prof",tool.isEmpty()?"Инструменты: "+classTool:notes.optString("prof")+", "+classTool);
                 }
                 int level=draft.optInt("level",1);sheet.put("abilities",abilities);sheet.put("autoInitiative",true);sheet.put("skills",skills);sheet.put("saves",saves);sheet.put("proficiencies",proficiencies);sheet.put("proficiency",CharacterRules.proficiency(level));
-                if(level==1){int hp=CharacterRules.startingHitPoints(cls.optInt("hitDie"),abilities.optInt("con"),"Крепкий".equals(background.optString("feat")));vitality.put("hp-current",hp);vitality.put("hp-max",hp);sheet.put("vitality",vitality);}
+                sheet.put("vitality",vitality);
                 String casting=cls.optString("castingAbility");if(!casting.isEmpty()){JSONObject castingData=new JSONObject(),castingBase=new JSONObject();castingBase.put("code",casting);castingBase.put("value",spellAbilityName(casting));castingData.put("base",castingBase);sheet.put("casting",castingData);}
                 if(heritage!=null)draft.put("subspecies",String.valueOf(heritage.getSelectedItem()));
                 JSONArray startingFeatures=StartingFeatures.build(draft,classEntry,speciesEntry,sheet,
@@ -1429,9 +1629,9 @@ public class MainActivity extends Activity {
                 if(level==1&&"Чародей".equals(draft.optString("class")))addLevelResource(sheet,"grimoire-sorcerer-innate","Врождённое чародейство",2,"Использования восстанавливаются после Долгого отдыха.");
                 if(level==1&&(draft.optString("class").equals("Следопыт")||draft.optString("class").equals("Паладин"))){boolean ranger=draft.optString("class").equals("Следопыт");JSONObject resources=new JSONObject(),resource=new JSONObject();resource.put("name",ranger?"Избранный враг":"Возложение рук");resource.put("current",ranger?2:5);resource.put("max",ranger?2:5);resource.put("notes",ranger?"Бесплатные сотворения Метки охотника восстанавливаются после Долгого отдыха.":"Очки целительной силы восстанавливаются после Долгого отдыха.");resources.put(ranger?"grimoire-ranger-favored-enemy":"grimoire-paladin-lay-on-hands",resource);sheet.put("resources",resources);}
                 if("Везунчик".equals(backgroundFeat)){JSONObject resources=sheet.optJSONObject("resources");if(resources==null){resources=new JSONObject();sheet.put("resources",resources);}JSONObject luck=new JSONObject();int maximum=CharacterRules.proficiency(level);luck.put("name","Очки удачи");luck.put("current",maximum);luck.put("max",maximum);luck.put("autoMaxProficiency",true);luck.put("notes","Восстанавливаются после Долгого отдыха. Максимум равен Бонусу владения.");resources.put("grimoire-luck-points",luck);}
-                draft.put("sheet",sheet);characters.put(draft);current=draft;save();dialog.dismiss();sheetPage=2;sheet();
+                draft.put("sheet",sheet);updateHeroHp(draft,cls,0,0);characters.put(draft);current=draft;save();dialog.dismiss();sheetPage=2;sheet();
             }catch(NumberFormatException ex){showInfo("Проверьте характеристики","Введите числовые значения всех характеристик.");}catch(JSONException|IllegalArgumentException ex){showInfo("Ошибка","Не удалось создать персонажа. Проверьте данные и повторите попытку.");}
-        },true));space(content,6);content.addView(button("Назад",dialog::dismiss,false));showDialog(dialog);
+        });showDialog(dialog);
     }
 
     @Override protected void onActivityResult(int request,int result,Intent data) { super.onActivityResult(request,result,data); if(result!=RESULT_OK||data==null||data.getData()==null)return; if(request==43){exportCharacters(data.getData());return;}if(request==44){importCharacters(data.getData());return;}if(request==46){importLssCharacter(data.getData());return;}if(request!=42)return; try { File f=new File(getFilesDir(),UUID.randomUUID()+".img"); try(InputStream in=getContentResolver().openInputStream(data.getData()); OutputStream out=new FileOutputStream(f)){ byte[] buf=new byte[8192]; int n; while((n=in.read(buf))!=-1)out.write(buf,0,n); } imagePath=f.getAbsolutePath(); if(imageLabel!=null)imageLabel.setText("✓  Изображение добавлено"); }catch(Exception e){showInfo("Ошибка","Не удалось открыть изображение.");} }
@@ -1871,7 +2071,14 @@ public class MainActivity extends Activity {
 
     private CombatEffects combat(){
         if(combat!=null&&combatOwner==current)return combat;
-        CombatEffects out=new CombatEffects(current.optInt("level",1),armorMode(),characterSection("armor").optBoolean("shield"));
+        combat=computeCombat(current,armorMode(),characterSection("armor").optBoolean("shield"));
+        combatOwner=current;
+        return combat;
+    }
+
+    private CombatEffects computeCombat(JSONObject current,String mode,boolean shield){
+        CombatEffects out=new CombatEffects(current.optInt("level",1),mode,shield);
+        JSONObject sheet=current.optJSONObject("sheet"),v=sheet==null?null:sheet.optJSONObject("vitality");
         JSONArray features=current.optJSONArray("features");
         for(int i=0;features!=null&&i<features.length();i++){
             JSONObject row=features.optJSONObject(i);
@@ -1879,10 +2086,8 @@ public class MainActivity extends Activity {
             String[] parts=row.optString("guideId").split("/");
             boolean guide=parts.length==4&&"guide-2024".equals(row.optString("source"));
             if(row.optInt("level")>out.level)continue;
-            out.add(guide?parts[1]:current.optString("class"),guide?parts[2]:row.optString("title").trim(),row.optString("guideChoice"),guide);
+            out.add(guide?parts[1]:current.optString("class"),guide?parts[2]:row.optString("title").trim(),row.optString("guideChoice"),guide||("background-2024".equals(row.optString("source"))&&v!=null&&v.has("hpCon")));
         }
-        combatOwner=current;
-        combat=out;
         return out;
     }
 
@@ -1937,9 +2142,47 @@ public class MainActivity extends Activity {
         space(wrapper,6);wrapper.addView(button("Закрыть",dialog::dismiss,false));showDialog(dialog);
     }
 
+    // Never bake guide bonuses into hp-max. Custom maxima and previous rolls survive level changes.
+    private int updateHeroHp(JSONObject hero,JSONObject cls,int old,int roll)throws JSONException{
+        JSONObject sheet=hero.optJSONObject("sheet");
+        if(cls==null||sheet==null)return -1;
+        JSONObject abilities=sheet.optJSONObject("abilities");
+        if(abilities==null||!abilities.has("con"))return -1;
+        int level=hero.getInt("level"),die=cls.getInt("hitDie"),raw=abilities.getInt("con");
+        JSONObject v=sheet.optJSONObject("vitality");
+        if(v==null){v=new JSONObject();sheet.put("vitality",v);}
+        boolean existing=old>0&&v.has("hp-max");
+        int prior=existing?hpLimit(characterSection("vitality")):0;
+        int reference=v.optInt("hpCon",raw);
+        JSONObject history=v.optJSONObject("hpRolls");
+        if(history==null){history=new JSONObject();v.put("hpRolls",history);}
+        if(roll>0&&level==old+1)history.put(String.valueOf(level),roll);
+        int[] rolls=new int[21];
+        for(int i=2;i<=20;i++)rolls[i]=history.optInt(String.valueOf(i));
+        int offset=existing?v.optInt("hp-max")-CharacterRules.hitPoints(die,old,reference,rolls):0;
+        if(existing&&!v.has("hpCon")){
+            // Earlier versions stored the background feat in the base total.
+            JSONArray list=hero.optJSONArray("features");
+            for(int i=0;list!=null&&i<list.length();i++){
+                JSONObject f=list.optJSONObject(i);
+                if(f==null||f.optBoolean("isDeleted")||!"Крепкий".equals(f.optString("title")))continue;
+                if("background-2024".equals(f.optString("source")))offset-=2*old;
+                else if(!f.has("guideId"))offset+=2*(level-old);
+                break;
+            }
+        }
+        int base=CharacterRules.hitPoints(die,level,reference,rolls)+offset;
+        v.put("hpCon",reference).put("hp-max",base);
+        int effective=projectEffects(hero,level,null).score("con",raw);
+        int total=Math.max(1,base+computeCombat(hero,"",false).hpBonus(abilityModifier(effective)-abilityModifier(reference)));
+        int now=existing&&v.has("hp-current")?CharacterRules.preserveDamage(prior,v.optInt("hp-current"),total):total;
+        v.put("hp-current",now);
+        return total;
+    }
+
     private int hpAdjustment(){
         int raw=characterSection("abilities").optInt("con",10);
-        int delta=abilityModifier(effects().score("con",raw))-abilityModifier(raw);
+        int delta=abilityModifier(effects().score("con",raw))-abilityModifier(characterSection("vitality").optInt("hpCon",raw));
         return combat().hpBonus(delta);
     }
     private int hpLimit(JSONObject v){
@@ -2976,9 +3219,19 @@ public class MainActivity extends Activity {
                         .put("features",new JSONArray()).put("subspecies",hero.optString("subspecies"));
                 JSONArray saved=hero.optJSONArray("features");
                 for(int i=0;saved!=null&&i<saved.length();i++)preview.getJSONArray("features").put(saved.opt(i));
+                JSONObject originalSheet=hero.optJSONObject("sheet");
+                if(originalSheet!=null){
+                    JSONObject copy=new JSONObject().put("abilities",originalSheet.optJSONObject("abilities"));
+                    JSONObject vitals=originalSheet.optJSONObject("vitality");
+                    if(vitals!=null)copy.put("vitality",new JSONObject(vitals.toString()));
+                    preview.put("sheet",copy);
+                }
                 StartingFeatures.unlock(preview,old,guideClasses,guideRaces);
                 JSONArray available=preview.getJSONArray("features");
-                StringBuilder message=new StringBuilder(target<old?"Умения выше выбранного уровня станут неактивными. Выбор сохранится.":"Хиты и снаряжение остаются без изменений.");
+                int max=updateHeroHp(preview,data,old,0);
+                StringBuilder message=new StringBuilder(max<0?"Укажите класс и Телосложение для расчёта хитов.":
+                    "Хиты после изменения · "+preview.getJSONObject("sheet").getJSONObject("vitality").optInt("hp-current")+" / "+max);
+                if(target<old)message.append("\nУмения выше выбранного уровня станут неактивными. Выбор сохранится.");
                 for(int i=0;i<available.length();i++){
                     JSONObject f=available.optJSONObject(i);
                     if(f==null||f.optBoolean("isDeleted")||StartingFeatures.active(f,old)||!StartingFeatures.active(f,target))continue;
@@ -2996,6 +3249,7 @@ public class MainActivity extends Activity {
                         .put("highestSheetLevel",Math.max(Math.max(target,old),hero.optInt("highestSheetLevel",old)));
                 if(target>=3&&sub.selected>0)updated.put("subclass",options[sub.selected]);
                 StartingFeatures.unlock(updated,old,guideClasses,guideRaces);
+                updateHeroHp(updated,data,old,0);
                 JSONObject sheet=updated.optJSONObject("sheet");
                 if(sheet!=null){
                     if(sheet.optInt("proficiency",CharacterRules.proficiency(old))==CharacterRules.proficiency(old))
@@ -3037,7 +3291,7 @@ public class MainActivity extends Activity {
         }
         JSONObject sheet=requested.optJSONObject("sheet");JSONObject stats=sheet==null?null:effectiveAbilities(),vitality=sheet==null?null:sheet.optJSONObject("vitality");
         if(classData==null||stats==null||!stats.has("con")||vitality==null||!vitality.has("hp-max")){editHeroLevel(true);return;}
-        final int maxHp,con;try{maxHp=Integer.parseInt(vitality.optString("hp-max"));con=Integer.parseInt(stats.optString("con"));if(maxHp<1||con<1||con>30)throw new NumberFormatException();}catch(NumberFormatException ex){showInfo("Проверьте лист","Укажите числовые значения Телосложения и максимума хитов.");return;}
+        final int maxHp=hpLimit(vitality),con=stats.optInt("con",10);
         final int hitDie=classData.optInt("hitDie");final JSONObject selectedRule=rule;final JSONObject original=requested;final String originalSnapshot=original.toString();
         LinearLayout content=column();ScrollView scroll=new ScrollView(this);LinearLayout form=column();scroll.addView(form);content.addView(scroll,new LinearLayout.LayoutParams(-1,Math.max(dp(160),Math.min(dp(370),getResources().getDisplayMetrics().heightPixels-dp(330)))));
         form.addView(text(clsName+"  ·  "+oldLevel+" → "+(oldLevel+1)+" уровень",16,TEXT,true));space(form,7);form.addView(text("Новые умения",12,GOLD,true));JSONArray features=selectedRule.optJSONArray("features"),subclassFeatures=selectedRule.optJSONArray("subclassFeatures");for(int i=0;i<features.length();i++){JSONObject f=features.optJSONObject(i);form.addView(text("• "+f.optString("title"),13,TEXT,false));}if(subclassFeatures!=null)for(int i=0;i<subclassFeatures.length();i++)form.addView(text("• "+subclassFeatures.optJSONObject(i).optString("title")+" (подкласс)",13,TEXT,false));space(form,10);
@@ -3093,11 +3347,14 @@ public class MainActivity extends Activity {
         }else wildForms=null;
         final boolean extraPreparedLevel=oldLevel==1&&("Бард".equals(clsName)||"Жрец".equals(clsName)||"Друид".equals(clsName)||"Паладин".equals(clsName));final java.util.LinkedHashSet<String> extraPrepared=new java.util.LinkedHashSet<>();int existingSmiteIndex="Паладин".equals(clsName)?characterSpellIndex("Божественная кара"):-1;JSONArray priorSpells=original.optJSONArray("spells");JSONObject priorSmite=existingSmiteIndex>=0&&priorSpells!=null?priorSpells.optJSONObject(existingSmiteIndex):null;final int extraPreparedCount=priorSmite!=null&&"class-creation-2024".equals(priorSmite.optString("source"))?2:1;
         if(extraPreparedLevel){java.util.ArrayList<JSONObject> options=new java.util.ArrayList<>();for(JSONObject candidate:wizardOptions)if(characterSpellIndex(candidate.optString("name"))<0&&!("Паладин".equals(clsName)&&"Божественная кара".equalsIgnoreCase(candidate.optString("name"))))options.add(candidate);if(options.size()<extraPreparedCount){showInfo("Заклинания", "Не удалось найти новое заклинание 1-го уровня для этого класса. Проверьте список заклинаний и повторите попытку.");return;}form.addView(text(extraPreparedCount==2?"Божественная кара теперь подготовлена всегда и больше не занимает один из ваших выборов. Подготовьте два других заклинания класса 1-го уровня.":"На 2-м уровне вы можете подготовить ещё одно заклинание класса 1-го уровня.",12,MUTED,false));space(form,6);creationSpellPicker(form,"Дополнительные подготовленные заклинания",options,()->extraPreparedCount,extraPrepared);}
-        form.addView(text("Максимум хитов",12,GOLD,true));form.addView(text("Выберите фиксированное значение кости хитов или введите результат броска к"+hitDie+". Текущие хиты останутся прежними.",12,MUTED,false));space(form,8);
+        form.addView(text("Максимум хитов",12,GOLD,true));form.addView(text("Выберите фиксированное значение кости хитов или введите результат броска к"+hitDie+". Бонусы особенностей учитываются автоматически.",12,MUTED,false));space(form,8);
         Choice method=select(form,"Кость хитов",new String[]{"Фиксированное значение: "+LevelUpRules.fixedRoll(hitDie),"Ввести результат броска"});EditText die=field(form,"Результат кости","От 1 до "+hitDie);die.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);die.setText(String.valueOf(LevelUpRules.fixedRoll(hitDie)));die.setEnabled(false);die.setAlpha(.5f);method.onChange(n->{die.setEnabled(n==1);die.setAlpha(n==1?1f:.5f);if(n==0)die.setText(String.valueOf(LevelUpRules.fixedRoll(hitDie)));});
-        EditText extra=field(form,"Дополнительные хиты","Например, 2 от черты «Крепкий»");extra.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);boolean tough=false;JSONArray oldFeatures=original.optJSONArray("features");if(oldFeatures!=null)for(int i=0;i<oldFeatures.length();i++){JSONObject f=oldFeatures.optJSONObject(i);if(f!=null&&!f.optBoolean("isDeleted")&&!f.has("guideId")&&"Крепкий".equalsIgnoreCase(f.optString("title"))){tough=true;break;}}extra.setText(tough?"2":"0");form.addView(text("Если есть черта или другая особенность, увеличивающая хиты при повышении уровня, укажите её бонус здесь.",12,MUTED,false));
         space(content,8);Dialog dialog=panelDialog("Повышение уровня",content);content.addView(button("Посмотреть изменения",()->{
-            final int increase;try{int roll=method.selected==0?LevelUpRules.fixedRoll(hitDie):Integer.parseInt(die.getText().toString().trim());int bonus=Integer.parseInt(extra.getText().toString().trim());increase=LevelUpRules.hitPointIncrease(hitDie,roll,con,bonus);if(maxHp+increase>9999)throw new IllegalArgumentException();}catch(IllegalArgumentException ex){showInfo("Проверьте хиты","Результат кости должен быть от 1 до "+hitDie+", дополнительный бонус — от 0 до 100.");return;}
+            final int hpRoll;
+            try{
+                hpRoll=method.selected==0?0:Integer.parseInt(die.getText().toString().trim());
+                if(method.selected!=0&&(hpRoll<1||hpRoll>hitDie))throw new NumberFormatException();
+            }catch(NumberFormatException ex){showInfo("Проверьте хиты","Результат кости должен быть от 1 до "+hitDie+".");return;}
             final JSONArray selectedMasteries;if(levelMasteries!=null){selectedMasteries=chosenMasteries(levelMasteries,masteryOptions);if(selectedMasteries==null){showInfo("Выберите оружие","Выберите разные типы оружия для всех ячеек искусного владения.");return;}}else selectedMasteries=null;
             final int[] abilityChanges=new int[6];final String customFeatTitle,customFeatText;
             if(barbarianAsi&&asiKind.selected==0){try{int a=Integer.parseInt(stats.optString(asiKeys[asiFirst.selected])),b=Integer.parseInt(stats.optString(asiKeys[asiSecond.selected]));if(!BarbarianProgression.validAbilityIncrease(a,b,asiFirst.selected==asiSecond.selected))throw new IllegalArgumentException();abilityChanges[asiFirst.selected]++;abilityChanges[asiSecond.selected]++;}catch(IllegalArgumentException ex){showInfo("Проверьте характеристики","Укажите значения выбранных характеристик и убедитесь, что после повышения они не превысят 20.");return;}customFeatTitle="";customFeatText="";
@@ -3105,7 +3362,7 @@ public class MainActivity extends Activity {
             if("Варвар".equals(clsName)&&oldLevel==19){try{for(int i:new int[]{0,2}){int score=Integer.parseInt(stats.optString(asiKeys[i]));if(score<1||score>30)throw new IllegalArgumentException();abilityChanges[i]=Math.max(0,Math.min(25,score+4)-score);}}catch(IllegalArgumentException ex){showInfo("Проверьте характеристики","Укажите числовые значения Силы и Телосложения.");return;}}
             final String epicTitle,epicText;if(barbarianEpic){epicTitle=epicName.getText().toString().trim();epicText=epicDescription.getText().toString().trim();if(epicTitle.isEmpty()||epicText.isEmpty()){showInfo("Заполните черту","Укажите название и описание выбранной черты.");return;}}else{epicTitle="";epicText="";}
             final String selectedAspect;if(wildHeartAspect!=null){if(wildHeartAspect.selected==0){showInfo("Выберите аспект","Выберите Лосося, Пантеру или Сову.");return;}selectedAspect=String.valueOf(wildHeartAspect.getSelectedItem());}else selectedAspect="";
-            final int retroHp=BarbarianProgression.constitutionHitPointChange(con,con+abilityChanges[2],oldLevel+1);final int finalMaxHp=maxHp+increase+retroHp;if(finalMaxHp<1||finalMaxHp>9999){showInfo("Проверьте хиты","Полученный максимум хитов выходит за допустимые пределы.");return;}
+            final int retroHp=BarbarianProgression.constitutionHitPointChange(con,con+abilityChanges[2],oldLevel+1);
             final JSONObject chosenSubclass;
             if(subclassChoice!=null){if(subclassChoice.selected==0){showInfo("Выберите подкласс","На 3-м уровне выберите подкласс персонажа.");return;}chosenSubclass=selectedRule.optJSONArray("subclasses").optJSONObject(subclassChoice.selected-1);}else chosenSubclass=null;
             final String extraSkill;if(extraSkillChoice!=null){if(extraSkillChoice.selected==0){showInfo("Выберите навык","Первобытное знание даёт владение ещё одним навыком класса.");return;}extraSkill=extraSkillOptions.get(extraSkillChoice.selected-1);}else extraSkill="";
@@ -3119,11 +3376,18 @@ public class MainActivity extends Activity {
             StringBuilder newNames=new StringBuilder();for(int i=0;i<allFeatures.length();i++){if(i>0)newNames.append(", ");newNames.append(allFeatures.optJSONObject(i).optString("title"));}
             final StringBuilder abilitySummary=new StringBuilder();if(selectedMasteries!=null){abilitySummary.append("\nИскусность: ");for(int i=0;i<selectedMasteries.length();i++){if(i>0)abilitySummary.append(", ");JSONObject mastery=selectedMasteries.optJSONObject(i);abilitySummary.append(mastery.optString("name")).append(" (").append(mastery.optString("mastery")).append(")");}}if(!selectedAspect.isEmpty())abilitySummary.append("\nАспект: ").append(selectedAspect);for(int i=0;i<abilityChanges.length;i++)if(abilityChanges[i]>0)abilitySummary.append("\n").append(asiLabels[i]).append(": +").append(abilityChanges[i]);if(retroHp!=0)abilitySummary.append("\nХиты от Телосложения: +").append(retroHp);if(!customFeatTitle.isEmpty())abilitySummary.append("\nЧерта: ").append(customFeatTitle).append(" (бонусы внести вручную)");if(!epicTitle.isEmpty())abilitySummary.append("\nЧерта: ").append(epicTitle).append(" (бонусы внести вручную)");if("Варвар".equals(clsName))abilitySummary.append("\nЯрость: ").append(BarbarianProgression.rageUses(oldLevel+1)).append(" использований; урон +").append(BarbarianProgression.rageDamage(oldLevel+1)).append("; искусность: ").append(BarbarianProgression.weaponMasteries(oldLevel+1)).append(" видов оружия.");
             final String slotChanges;try{slotChanges=levelSpellSlotChanges(sheet,classData,oldLevel,false);}catch(JSONException ex){showInfo("Ошибка", "Не удалось прочитать ячейки заклинаний.");return;}
-            LinearLayout preview=column();preview.addView(text("Уровень: "+oldLevel+" → "+(oldLevel+1)+"\nМаксимум хитов: "+maxHp+" → "+finalMaxHp+"\nТекущие хиты останутся без изменений.",14,TEXT,false));space(preview,8);preview.addView(text((chosenSubclass==null?"":"Подкласс: "+chosenSubclass.optString("name")+"\n")+"Новые умения: "+newNames+(newVision<0?"":"\nТёмное зрение: "+newVision+" футов")+(extraSkill.isEmpty()?"":"\nНовый навык: "+creationSkillName(extraSkill))+(bardFirstKey.isEmpty()?"":"\nЭкспертность: "+creationSkillName(bardFirstKey)+", "+creationSkillName(bardSecondKey))+(wizardLevel?"\nЭкспертность: "+creationSkillName(wizardExpertiseKey)+"\nВ книгу: "+android.text.TextUtils.join(", ",wizardNewBook)+"\nПодготовить: "+android.text.TextUtils.join(", ",wizardNewPrepared)+"":"")+(extraPreparedLevel?"\nПодготовить: "+android.text.TextUtils.join(", ",extraPrepared):"")+(chosenStyle==null?"":"\nБоевой стиль: "+chosenStyle.optString("title")+(blessedSelected.isEmpty()?"":"\nЗаговоры: "+android.text.TextUtils.join(", ",blessedSelected))+"\nБожественная кара всегда подготовлена; одно бесплатное применение.")+(chosenForms==null?"":"\nИзвестные облики: "+android.text.TextUtils.join(", ",chosenForms)+"\nРесурс: Дикий облик (2 использования).")+abilitySummary.toString()+slotChanges+(oldLevel==1&&clsName.equals("Жрец")?"\nРесурс: Проведение божественности (2 использования).":"")+(oldLevel==1&&clsName.equals("Воин")?"\nРесурс: Всплеск действий (1 использование).":"")+(oldLevel==1&&clsName.equals("Монах")?"\nРесурсы: 2 очка сосредоточенности и 1 использование Феноменального метаболизма. Бонус к скорости действует только без доспехов и щита и не добавляется автоматически.":"")+"\nСуществующие особенности сохранятся.",12,MUTED,false));space(preview,10);Dialog confirm=panelDialog("Подтвердите изменения",preview);
+            final int finalMaxHp;
+            try{
+                JSONObject candidate=new JSONObject(originalSnapshot).put("level",oldLevel+1);
+                if(chosenSubclass!=null)candidate.put("subclass",chosenSubclass.optString("name"));
+                StartingFeatures.unlock(candidate,oldLevel,guideClasses,guideRaces);
+                finalMaxHp=updateHeroHp(candidate,classData,oldLevel,hpRoll)+(barbarianAsi?retroHp:0);
+            }catch(JSONException error){showInfo("Хиты","Проверьте параметры персонажа.");return;}
+            LinearLayout preview=column();preview.addView(text("Уровень: "+oldLevel+" → "+(oldLevel+1)+"\nМаксимум хитов: "+maxHp+" → "+finalMaxHp+"\nПолученный урон сохраняется.",14,TEXT,false));space(preview,8);preview.addView(text((chosenSubclass==null?"":"Подкласс: "+chosenSubclass.optString("name")+"\n")+"Новые умения: "+newNames+(newVision<0?"":"\nТёмное зрение: "+newVision+" футов")+(extraSkill.isEmpty()?"":"\nНовый навык: "+creationSkillName(extraSkill))+(bardFirstKey.isEmpty()?"":"\nЭкспертность: "+creationSkillName(bardFirstKey)+", "+creationSkillName(bardSecondKey))+(wizardLevel?"\nЭкспертность: "+creationSkillName(wizardExpertiseKey)+"\nВ книгу: "+android.text.TextUtils.join(", ",wizardNewBook)+"\nПодготовить: "+android.text.TextUtils.join(", ",wizardNewPrepared)+"":"")+(extraPreparedLevel?"\nПодготовить: "+android.text.TextUtils.join(", ",extraPrepared):"")+(chosenStyle==null?"":"\nБоевой стиль: "+chosenStyle.optString("title")+(blessedSelected.isEmpty()?"":"\nЗаговоры: "+android.text.TextUtils.join(", ",blessedSelected))+"\nБожественная кара всегда подготовлена; одно бесплатное применение.")+(chosenForms==null?"":"\nИзвестные облики: "+android.text.TextUtils.join(", ",chosenForms)+"\nРесурс: Дикий облик (2 использования).")+abilitySummary.toString()+slotChanges+(oldLevel==1&&clsName.equals("Жрец")?"\nРесурс: Проведение божественности (2 использования).":"")+(oldLevel==1&&clsName.equals("Воин")?"\nРесурс: Всплеск действий (1 использование).":"")+(oldLevel==1&&clsName.equals("Монах")?"\nРесурсы: 2 очка сосредоточенности и 1 использование Феноменального метаболизма. Бонус к скорости действует только без доспехов и щита и не добавляется автоматически.":"")+"\nСуществующие особенности сохранятся.",12,MUTED,false));space(preview,10);Dialog confirm=panelDialog("Подтвердите изменения",preview);
             preview.addView(button("Повысить уровень",()->{try{
                 if(current!=original||!originalSnapshot.equals(original.toString())){confirm.dismiss();dialog.dismiss();showInfo("Лист изменился","Откройте повышение уровня заново, чтобы не потерять другие изменения.");return;}
                 int index=-1;for(int i=0;i<characters.length();i++)if(characters.optJSONObject(i)==original){index=i;break;}if(index<0)throw new JSONException("character missing");
-                JSONObject updated=new JSONObject(original.toString());updated.put("level",oldLevel+1);if(chosenSubclass!=null)updated.put("subclass",chosenSubclass.optString("name"));JSONObject updatedSheet=updated.getJSONObject("sheet"),updatedVitals=updatedSheet.getJSONObject("vitality");updatedVitals.put("hp-max",finalMaxHp);
+                JSONObject updated=new JSONObject(original.toString());updated.put("level",oldLevel+1);if(chosenSubclass!=null)updated.put("subclass",chosenSubclass.optString("name"));JSONObject updatedSheet=updated.getJSONObject("sheet"),updatedVitals=updatedSheet.getJSONObject("vitality");
                 if(selectedMasteries!=null){updatedSheet.put("weaponMasteries",selectedMasteries);syncMasteries(updated,selectedMasteries);}
                 JSONArray unlocked=StartingFeatures.unlock(updated,oldLevel,guideClasses,guideRaces);
                 JSONArray savedFeatures=updated.getJSONArray("features");
@@ -3174,6 +3438,7 @@ public class MainActivity extends Activity {
                 if(extraPreparedLevel){JSONArray savedSpells=updated.optJSONArray("spells");if(savedSpells==null){savedSpells=new JSONArray();updated.put("spells",savedSpells);}for(String name:extraPrepared){JSONObject item=new JSONObject();item.put("title",name);item.put("catalogName",name);item.put("source","class-level-2024");savedSpells.put(item);}}
                 levelSpellSlotChanges(updatedSheet,classData,oldLevel,true);
                 if(newVision>=0)updatedVitals.put("darkvision",newVision-60);
+                updateHeroHp(updated,classData,oldLevel,hpRoll);
                 characters.put(index,updated);current=updated;save();confirm.dismiss();dialog.dismiss();sheet();
             }catch(JSONException ex){showInfo("Ошибка","Изменения не сохранены. Попробуйте ещё раз.");}},true));space(preview,6);preview.addView(button("Назад",confirm::dismiss,false));showDialog(confirm);
         },true));space(content,6);content.addView(button("Отмена",dialog::dismiss,false));showDialog(dialog);
@@ -3206,6 +3471,9 @@ public class MainActivity extends Activity {
     }
 
     private GuideEffects projectEffects(int level,JSONObject excluded){
+        return projectEffects(current,level,excluded);
+    }
+    private GuideEffects projectEffects(JSONObject current,int level,JSONObject excluded){
         GuideEffects result=new GuideEffects(level);
         JSONArray list=current==null?null:current.optJSONArray("features");
         for(int i=0;list!=null&&i<list.length();i++){
