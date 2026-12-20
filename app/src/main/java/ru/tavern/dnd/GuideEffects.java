@@ -153,9 +153,39 @@ final class GuideEffects {
             case "Убедительный":skill("Убеждение",1);break;
             case "Наблюдательный и спортивный":skill("Восприятие",1);skill("Атлетика",1);break;
             case "Угрожающий вид":skill("Запугивание",1);break;
-            case "Гуляка":skill("Выступление",1);skill("Убеждение",1);break;
+            case "Гуляка":skill("Выступление",1);skill("Убеждение",1);
+                if(!first.isEmpty())notes.add("Инструменты · "+first);break;
+            case "Особая сборка":case "Владение инструментами":
+                for(String pick:picks)notes.add("Инструменты · "+pick);break;
+            case "Астральный транс":case "Неустанная скрупулёзность":case "Специальная сборка":
+                skill(first,1);
+                if(picks.size()>1)notes.add(title+" · "+picks.get(1));break;
+            case "Уцелевший":case "Любопытство кендеров":case "Подготовка кенку":case "Инстинкты охотника":
+            case "Знания охотника":case "Впечатляющий вид":case "Универсальность навыков":
+            case "Инстинкты чейнджлинга":
+                for(String pick:picks)skill(pick,1);break;
+            case "Астральное пламя":if(!first.isEmpty())spell(title,first);break;
+            case "Воровской жаргон":notes.add(title);if(!first.isEmpty())notes.add("Языки · "+first);break;
+            case "Подготовка гиффа":notes.add("Огнестрельное оружие");break;
+            case "Воздух":spell(title,"Левитация");break;
+            case "Земля":spell(title,"Бесследное передвижение");break;
+            case "Вода":if(level>=3)spell(title,"Сотворение или уничтожение воды");break;
+            case "Огонь":spell(title,"Сотворение пламени");if(level>=3)spell(title,"Огненные ладони");break;
+            case "Управление воздухом и водой":
+                spell(title,"Туманное облако");if(level>=3)spell(title,"Порыв ветра");break;
+            case "Врождённая магия юань-ти":
+                spell(title,"Ядовитые брызги");if(level>=3)spell(title,"Внушение");break;
+            case "Магия фей":lineage(title,"Искусство друидов","Огонь фей","Увеличение/уменьшение");break;
+            case "Гитцерай":lineage(title,"Волшебная рука","Щит","Обнаружение мыслей");break;
+            case "Гитъянки":
+                lineage(title,"Волшебная рука","Прыжок","Туманный шаг");
+                Collections.addAll(training,"armor-light","armor-medium");
+                notes.add("Оружие · Короткий меч, Длинный меч, Двуручный меч");
+                if(Arrays.asList(LABELS).contains(first))skill(first,1);
+                else if(!first.isEmpty())notes.add("Инструменты · "+first);
+                if(picks.size()>1)notes.add("Языки · "+picks.get(1));break;
             case "Инстинкт выживания":skill("Выживание",1);break;
-            case "Подготовка хобгоблина":training.add("armor-light");break;
+            case "Подготовка хобгоблина":training.add("armor-light");for(String pick:picks)notes.add("Оружие · "+pick);break;
             case "Кошачьи способности":skill("Восприятие",1);skill("Скрытность",1);break;
             case "Орудия милосердия":skill("Проницательность",1);skill("Медицина",1);notes.add("Набор травника");break;
             case "Инструменты Убийцы":notes.add("Набор для грима");notes.add("Набор отравителя");break;
@@ -197,7 +227,7 @@ final class GuideEffects {
             case "Говорящий с животными":spell(title,"Животные чувства");spell(title,"Разговор с животными");break;
             case "Говорящий с природой":spell(title,"Общение с природой");break;
             case "Избранный враг":spell(title,"Метка охотника");break;
-            case "Друидический язык":spell(title,"Разговор с животными");break;
+            case "Друидический язык":notes.add(title);spell(title,"Разговор с животными");break;
             case "Слова Творения":spell(title,"Слово силы: исцеление");spell(title,"Слово силы: смерть");break;
             case "Кара Паладина":spell(title,"Божественная кара");break;
             case "Верный скакун":spell(title,"Обретение скакуна");break;

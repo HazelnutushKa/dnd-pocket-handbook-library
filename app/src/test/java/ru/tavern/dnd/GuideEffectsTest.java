@@ -6,6 +6,43 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class GuideEffectsTest {
+    @Test public void racialSpellGrantsRespectThresholds(){
+        for(int level=1;level<=20;level++){
+            GuideEffects e=new GuideEffects(level);
+            for(String trait:Arrays.asList("Огонь","Вода","Магия фей","Гитъянки","Гитцерай","Управление воздухом и водой","Врождённая магия юань-ти"))
+                e.apply(trait,Collections.emptyList());
+            assertTrue(e.spells.containsKey("Туманное облако"));
+            for(String spell:Arrays.asList("Порыв ветра","Внушение","Щит","Прыжок","Огненные ладони","Огонь фей","Сотворение или уничтожение воды"))
+                assertEquals(spell,level>=3,e.spells.containsKey(spell));
+            for(String spell:Arrays.asList("Туманный шаг","Обнаружение мыслей","Увеличение/уменьшение"))
+                assertEquals(spell,level>=5,e.spells.containsKey(spell));
+        }
+    }
+    @Test public void choicesRebuildFromCurrentValues(){
+        GuideEffects before=new GuideEffects(3),after=new GuideEffects(3);
+        before.apply("Божественный орден",Collections.singletonList("Защитник"));
+        before.apply("Гномья родословная",Collections.singletonList("Лесной гном"));
+        after.apply("Божественный орден",Collections.singletonList("Чудотворец"));
+        after.apply("Гномья родословная",Collections.singletonList("Скальный гном"));
+        assertTrue(before.training.contains("armor-heavy"));
+        assertFalse(after.training.contains("armor-heavy"));
+        assertTrue(before.spells.containsKey("Разговор с животными"));
+        assertFalse(after.spells.containsKey("Разговор с животными"));
+        assertTrue(after.spells.containsKey("Починка"));
+    }
+    @Test public void skillsLanguagesAndToolsUseSelectedSources(){
+        GuideEffects e=new GuideEffects(3);
+        e.apply("Подготовка кенку",Arrays.asList("Акробатика","Обман"),1);
+        e.apply("Специальная сборка",Arrays.asList("Обман","Инструменты повара"),2);
+        e.apply("Воровской жаргон",Collections.singletonList("Гномий"),3);
+        e.apply("Избранный враг",Collections.singletonList("Драконы"),4);
+        assertEquals(2,e.skills.size());
+        assertEquals(1,(int)e.skills.get("deception"));
+        assertTrue(e.notes.contains("Специальная сборка · Инструменты повара"));
+        assertTrue(e.notes.contains("Языки · Гномий"));
+        assertTrue(e.spells.containsKey("Метка охотника"));
+    }
+
     @Test public void tabaxiSkillsHaveSourceAndDoNotStack(){
         GuideEffects e=new GuideEffects(1);
         e.apply("Кошачьи способности",Collections.emptyList(),4);

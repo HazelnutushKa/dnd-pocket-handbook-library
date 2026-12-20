@@ -26,6 +26,29 @@ final class MagicGear {
         return ReferenceBook.key(item.optString("meta")).contains("настройк");
     }
 
+    static String favoriteKey(JSONObject item,int rank){
+        String name=item.optString("name");
+        return item.optInt("rarity")==6&&rank>=0&&rank<6?name+" · "+ReferenceBook.RARITIES[rank]:name;
+    }
+
+    // Keep old name-only favorites as the unfiltered handbook entry.
+    void collectFavorites(JSONObject item,java.util.Set<String> keys,java.util.List<JSONObject> out){
+        if(keys.contains(item.optString("name"))&&(filter==0||filter-1==item.optInt("rarity")))out.add(item);
+        JSONArray ranks=item.optJSONArray("ranks");
+        if(item.optInt("rarity")!=6||ranks==null)return;
+        for(int i=0;i<ranks.length();i++){
+            int rank=ranks.optInt(i);
+            if((filter!=0&&filter-1!=rank)||!keys.contains(favoriteKey(item,rank)))continue;
+            try{
+                JSONObject variant=new JSONObject();
+                java.util.Iterator<String> fields=item.keys();
+                while(fields.hasNext()){String field=fields.next();variant.put(field,item.get(field));}
+                variant.put("selectedRank",rank);
+                out.add(variant);
+            }catch(org.json.JSONException impossible){throw new IllegalStateException(impossible);}
+        }
+    }
+
     boolean matches(JSONObject item){
         if(filter==0||item.optInt("rarity")==filter-1)return true;
         JSONArray ranks=item.optJSONArray("ranks");
@@ -34,7 +57,7 @@ final class MagicGear {
     }
 
     int rank(JSONObject item){
-        return filter==0?item.optInt("rarity"):filter-1;
+        return item.optInt("selectedRank",filter==0?item.optInt("rarity"):filter-1);
     }
 
     String heading(JSONObject item){
