@@ -98,7 +98,7 @@ final class StartingFeatures {
     }
 
     static boolean active(JSONObject row,int level){
-        return "Черты".equals(row.optString("category"))||(!row.has("guideId")&&!"level-up-2024".equals(row.optString("source")))||row.optInt("level")<=level;
+        return ("Черты".equals(row.optString("category"))&&!row.has("advancementId"))||(!row.has("guideId")&&!"level-up-2024".equals(row.optString("source")))||row.optInt("level")<=level;
     }
 
     static boolean exists(JSONArray rows,JSONObject feature){
@@ -107,7 +107,7 @@ final class StartingFeatures {
             JSONObject row=rows.optJSONObject(i);
             if(row==null||row.optBoolean("isDeleted"))continue;
             if(row.has("guideId")){
-                if(feature.optString("guideId").equals(row.optString("guideId")))return true;
+                if(feature.optString("guideId").equals(row.optString("guideId"))||feature.optString("guideId").equals(row.optString("advancementId")))return true;
             }else if(row.optInt("level",feature.optInt("level"))==feature.optInt("level")){
                 String old=row.optString("title").trim();
                 if(old.equalsIgnoreCase(title)||old.startsWith(title+":")||old.equals(title+" ("+feature.optInt("level")+")"))return true;
@@ -118,9 +118,13 @@ final class StartingFeatures {
 
     // Only grant newly crossed levels. Keep earlier manual deletions and dormant choices intact.
     static JSONArray unlock(JSONObject hero,int oldLevel,JSONArray classes,JSONArray races)throws JSONException{
+        return unlock(hero,oldLevel,classes,races,false);
+    }
+
+    static JSONArray unlock(JSONObject hero,int oldLevel,JSONArray classes,JSONArray races,boolean firstSubclass)throws JSONException{
         int level=hero.getInt("level");
         JSONArray added=new JSONArray();
-        if(level<=oldLevel)return added;
+        if(level<=oldLevel&&!firstSubclass)return added;
         JSONObject cls=find(classes,hero.optString("class")),race=find(races,hero.optString("species"));
         JSONArray rows=hero.optJSONArray("features"),possible=new JSONArray();
         if(rows==null){rows=new JSONArray();hero.put("features",rows);}
@@ -134,7 +138,8 @@ final class StartingFeatures {
         if(race!=null)add(possible,race,"Раса",level,hero.optString("subspecies"),"",sheet,"","");
         for(int i=0;i<possible.length();i++){
             JSONObject row=possible.getJSONObject(i);
-            if(row.optInt("level")<=oldLevel||exists(rows,row))continue;
+            boolean includeEarlier=firstSubclass&&"Подкласс".equals(row.optString("category"));
+            if((!includeEarlier&&row.optInt("level")<=oldLevel)||exists(rows,row))continue;
             rows.put(row);
             added.put(row);
         }

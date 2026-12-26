@@ -4,6 +4,22 @@ package ru.tavern.dnd;
 final class Seals {
     static int icon(String key){
         switch(key){
+            case "Прислужник":return R.drawable.sigil_sun;
+            case "Ремесленник":return R.drawable.sigil_gear;
+            case "Шарлатан":return R.drawable.sigil_mask;
+            case "Преступник":return R.drawable.sigil_hood;
+            case "Артист":return R.drawable.sigil_lyre;
+            case "Фермер":return R.drawable.sigil_leaf;
+            case "Стражник":return R.drawable.sigil_ward;
+            case "Проводник":return R.drawable.sigil_compass;
+            case "Отшельник":return R.drawable.sigil_peak;
+            case "Торговец":return R.drawable.sigil_scales;
+            case "Благородный":return R.drawable.sigil_crown;
+            case "Мудрец":return R.drawable.sigil_tome;
+            case "Моряк":return R.drawable.sigil_trident;
+            case "Писец":return R.drawable.sigil_raven;
+            case "Солдат":return R.drawable.sigil_helm;
+            case "Скиталец":return R.drawable.sigil_wings;
             case "Бард":return R.drawable.sigil_lyre;
             case "Варвар":return R.drawable.sigil_horns;
             case "Воин":return R.drawable.sigil_helm;

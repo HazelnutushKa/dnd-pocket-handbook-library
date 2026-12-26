@@ -6,4 +6,8 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">#1d202a</item>
     </style>
+    <style name="PanelMotion">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/panel_exit</item>
+    </style>
 </resources>
