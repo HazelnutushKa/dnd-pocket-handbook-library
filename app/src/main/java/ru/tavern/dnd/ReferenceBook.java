@@ -15,12 +15,34 @@ final class ReferenceBook {
     static final Pattern TERMS=Pattern.compile("(?<![а-яё])(?:(без сознания|бессознательн[а-яё]*)|(испуган[а-яё]*|испуг(?:а|ом|е)?)|(невидим[а-яё]*)|(недееспособ[а-яё]*|выведен[а-яё]* из строя)|(отравлен(?:н[а-яё]*|[аоы])?|отравление)|(ослеп(?:л[её]н[а-яё]*|ла|ли|ло)?|слепота)|(оглуш[её]н[а-яё]*|оглушение)|(опутан[а-яё]*|обездвижен[а-яё]*)|(очарован[а-яё]*|обворож[её]н[а-яё]*)|(парализован[а-яё]*|паралич[а-яё]*)|(сбит[а-яё]* с ног|ничком|распластан[а-яё]*|лежащ[а-яё]* плашмя)|(схвачен[а-яё]*|в захвате|захват(?:а|ом)?)|(истощени[а-яё]*|истощ[её]н[а-яё]*)|(оглох[а-яё]*|глухота)|(окаменев[а-яё]*|окаменел[а-яё]*|окаменени[а-яё]*))(?![а-яё])",Pattern.CASE_INSENSITIVE|Pattern.UNICODE_CASE);
 
     static String key(String s){return s.trim().toLowerCase(Locale.ROOT).replace('ё','е');}
+    // Keys survive rebuilding the index and opening a copy from a character sheet.
+    private static final Pattern SPACES=Pattern.compile("[\\s\\p{Z}]+");
+    static String cardKey(String kind,String name){
+        return kind+":"+SPACES.matcher(key(name).replace('‑','-').replace('–','-')).replaceAll(" ").trim();
+    }
+    static String hintKey(String title){
+        for(String state:CONDITIONS)if(key(state).equals(key(title)))return cardKey("condition",state);
+        return cardKey("article",title);
+    }
+    static String cardKey(JSONObject item){
+        String name=item.optString("title",item.optString("name"));
+        if(item.has("customKind")||"Свои особенности".equals(item.optString("category")))return cardKey("custom",name);
+        if(item.has("descriptionRu"))return cardKey("spell",name);
+        if(item.has("cr"))return cardKey("monster",name);
+        if(item.has("rarity"))return cardKey("magic",name);
+        if(item.has("price")||item.has("weight"))return cardKey("gear",name);
+        if(item.has("title"))return cardKey("feature",name);
+        if(item.has("features"))return cardKey("group",name);
+        return hintKey(name);
+    }
+
     static final class Entry {
-        final String name,label,search;
+        final String name,label,search,cardKey;
         final JSONObject data;
         Entry(String label,JSONObject data){
             this.data=data;
             this.label=label;
+            cardKey=ReferenceBook.cardKey(data);
             name=data.optString("title",data.optString("name"));
             search=key(name+" "+label);
         }

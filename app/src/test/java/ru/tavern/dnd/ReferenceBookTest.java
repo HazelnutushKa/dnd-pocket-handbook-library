@@ -6,6 +6,15 @@ import java.util.HashSet;
 import static org.junit.Assert.*;
 
 public class ReferenceBookTest {
+    @Test public void cardIdentityIgnoresBookTypography(){
+        assertEquals(ReferenceBook.cardKey("feature","Боевые искусства"),
+                ReferenceBook.cardKey("feature","  БОЕВЫЕ  искусства "));
+        assertEquals(ReferenceBook.cardKey("condition","Ослепленный"),
+                ReferenceBook.hintKey("Ослеплённый"));
+        assertNotEquals(ReferenceBook.cardKey("feature","Невидимость"),
+                ReferenceBook.cardKey("spell","Невидимость"));
+    }
+
     @Test public void characterConditionsMatchGuide(){
         assertEquals(ReferenceBook.CONDITIONS.length, ReferenceBook.CONDITION_KEYS.length);
         assertEquals(ReferenceBook.CONDITIONS.length, ReferenceBook.ICONS.length);
